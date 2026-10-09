@@ -6,7 +6,7 @@
 CREATE TABLE IF NOT EXISTS public.home_rows (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   sort_order  int  NOT NULL DEFAULT 0,           -- controls display order
-  row_type    text NOT NULL DEFAULT 'standard',  -- 'standard' | 'top10' | 'collection' | 'live'
+  row_type    text NOT NULL DEFAULT 'standard',  -- 'standard' | 'top10' | 'top_10' | 'collection' | 'live'
   title       text NOT NULL,                     -- row heading text
   movie_ids   text[] NOT NULL DEFAULT '{}',      -- ordered list of movie IDs
   enabled     boolean NOT NULL DEFAULT true,     -- toggle without deleting

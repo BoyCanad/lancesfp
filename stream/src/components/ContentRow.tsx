@@ -87,7 +87,7 @@ export const MovieCard = memo(({
     let active = true;
     fetchTop10MovieIds().then((ids) => {
       if (active) {
-        setIsTop10(ids.includes(movie.id));
+        setIsTop10(ids.some((id) => id?.trim().toLowerCase() === movie.id?.trim().toLowerCase()));
       }
     });
     return () => {

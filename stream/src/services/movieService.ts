@@ -202,7 +202,7 @@ export function invalidateMovieCache() {
 }
 
 // ─── Dynamic Home Rows ───────────────────────────────────────────────────────
-export type HomeRowType = 'standard' | 'top10' | 'top_10' | 'collection' | 'live';
+export type HomeRowType = 'standard' | 'top10' | 'top_10' | 'top-10' | 'collection' | 'live';
 
 export interface HomeRowConfig {
   id: string;
@@ -233,17 +233,31 @@ export async function fetchTop10MovieIds(): Promise<string[]> {
     return _top10IdsCache as string[];
   }
 
+  // Check in-memory home rows cache first if available
+  if (_homeRowsCache) {
+    const top10Row = _homeRowsCache.find(
+      (r) => r.enabled && (r.row_type === 'top_10' || r.row_type === 'top10' || (r.row_type as string) === 'top-10')
+    );
+    if (top10Row?.movie_ids && top10Row.movie_ids.length > 0) {
+      _top10IdsCache = top10Row.movie_ids.slice(0, 10);
+      _top10IdsCacheTime = now;
+      return _top10IdsCache as string[];
+    }
+  }
+
   try {
     const { data, error } = await supabase
       .from('home_rows')
       .select('movie_ids')
-      .eq('row_type', 'top10')
+      .in('row_type', ['top_10', 'top10', 'top-10'])
       .eq('enabled', true)
-      .maybeSingle();
+      .order('sort_order', { ascending: true })
+      .limit(1);
 
     if (error) throw error;
-    if (data?.movie_ids && data.movie_ids.length > 0) {
-      _top10IdsCache = data.movie_ids.slice(0, 10);
+    const row = data?.[0];
+    if (row?.movie_ids && row.movie_ids.length > 0) {
+      _top10IdsCache = row.movie_ids.slice(0, 10);
       _top10IdsCacheTime = now;
       return _top10IdsCache as string[];
     }
@@ -276,6 +290,14 @@ export async function fetchHomeRows(): Promise<ResolvedHomeRow[]> {
       if (error) throw error;
       _homeRowsCache = data as HomeRowConfig[];
       _homeRowsCacheTime = now;
+
+      const top10Row = _homeRowsCache.find(
+        (r) => r.row_type === 'top_10' || r.row_type === 'top10' || (r.row_type as string) === 'top-10'
+      );
+      if (top10Row?.movie_ids && top10Row.movie_ids.length > 0) {
+        _top10IdsCache = top10Row.movie_ids.slice(0, 10);
+        _top10IdsCacheTime = now;
+      }
     } catch (err) {
       console.warn('[movieService] home_rows fetch failed, using static fallback:', err);
       _homeRowsCache = null;

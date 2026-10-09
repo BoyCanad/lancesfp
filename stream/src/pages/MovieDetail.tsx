@@ -129,7 +129,9 @@ export default function MovieDetail() {
     if (movie) {
       fetchTop10MovieIds().then((ids) => {
         if (active) {
-          const index = ids.indexOf(movie.id);
+          const index = ids.findIndex(
+            (id) => id?.trim().toLowerCase() === movie.id?.trim().toLowerCase()
+          );
           if (index !== -1) {
             setTop10Rank(index + 1);
           } else {
