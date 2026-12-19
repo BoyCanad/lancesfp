@@ -74,6 +74,7 @@ export default function ClipPlayer() {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [autoplayMuted, setAutoplayMuted] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [clipDuration, setClipDuration] = useState(0);
   const [showControls, setShowControls] = useState(true);
@@ -248,6 +249,7 @@ export default function ClipPlayer() {
           if (err?.name === 'NotAllowedError' && !video.muted) {
             video.muted = true;
             setIsMuted(true);
+            setAutoplayMuted(true);
             video.play()
               .then(() => {
                 if (!cancelled) setIsPlaying(true);
@@ -576,9 +578,29 @@ export default function ClipPlayer() {
     resetControlsTimer();
   };
 
+  // Auto-unmute on the user's first interaction when browser forced muted autoplay
+  useEffect(() => {
+    if (!autoplayMuted) return;
+    const handleFirstInteraction = () => {
+      if (videoRef.current) {
+        videoRef.current.muted = false;
+        videoRef.current.volume = 1;
+      }
+      setIsMuted(false);
+      setAutoplayMuted(false);
+    };
+    window.addEventListener('pointerdown', handleFirstInteraction, { once: true });
+    window.addEventListener('keydown', handleFirstInteraction, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
+  }, [autoplayMuted]);
+
   const toggleMute = () => {
     if (videoRef.current) videoRef.current.muted = !isMuted;
     setIsMuted(p => !p);
+    setAutoplayMuted(false);
   };
 
   const handleSpeedChange = (speed: number) => {
@@ -742,6 +764,25 @@ export default function ClipPlayer() {
         <div className="cp-buffering-overlay">
           <div className="cp-spinner" />
         </div>
+      )}
+
+      {/* Unmute pill when browser blocked unmuted autoplay on first visit */}
+      {autoplayMuted && !showLogo && !hasEnded && (
+        <button
+          className="cp-unmute-pill"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (videoRef.current) {
+              videoRef.current.muted = false;
+              videoRef.current.volume = 1;
+            }
+            setIsMuted(false);
+            setAutoplayMuted(false);
+          }}
+        >
+          <VolumeX size={16} />
+          <span>Tap to unmute</span>
+        </button>
       )}
 
       {/* Gradient overlays */}
