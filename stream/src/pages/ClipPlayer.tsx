@@ -1039,6 +1039,10 @@ export default function ClipPlayer() {
             <MessageSquareText size={20} />
             <span>Audio & Subtitles</span>
           </div>
+          <div className="cp-mobile-bottom-btn" onClick={(e) => { e.stopPropagation(); toggleFullscreen(); }}>
+            {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
+            <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+          </div>
         </div>
       </div>
 
