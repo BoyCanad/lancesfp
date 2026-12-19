@@ -592,18 +592,22 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
     const clipId = generateClipId();
     // `id` comes from useParams — always available, no ordering issue
     const movieSlug = id ?? 'unknown';
+    const rawStart = Number.isFinite(clipStart) ? clipStart : clipLocalRef.current.start;
+    const rawEnd = Number.isFinite(clipEnd) ? clipEnd : clipLocalRef.current.end;
+    const safeStart = Math.max(0, Math.round(rawStart));
+    const safeEnd = Math.max(safeStart + 1, Math.round(rawEnd));
     const { error } = await supabase.from('clips').insert({
       id: clipId,
       movie_id: movieSlug,
       profile_id: activeProfileId,
-      start_time: Math.round(clipStart),
-      end_time: Math.round(clipEnd),
+      start_time: safeStart,
+      end_time: safeEnd,
     });
     setIsSavingClip(false);
     if (error) {
       console.error('Failed to save clip:', error);
       // Fallback to stateless link if DB fails
-      const encoded = btoa(`${Math.round(clipStart)}-${Math.round(clipEnd)}`);
+      const encoded = btoa(`${safeStart}-${safeEnd}`);
       const fallback = `${window.location.origin}/watch/${movieSlug}?clip=${encoded}`;
       try { await navigator.clipboard.writeText(fallback); } catch { prompt('Copy this link:', fallback); }
       setCopyLinkDone(true);

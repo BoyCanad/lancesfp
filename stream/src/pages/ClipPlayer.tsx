@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Play, Pause, RotateCcw, Volume2, VolumeX, Maximize, MessageSquareText, Check, FastForward, RotateCw, ArrowLeft, Flag, Minimize, Gauge } from 'lucide-react';
 import { supabase } from '../supabaseClient';
-import { featuredMovies } from '../data/movies';
+import { allMovies as staticAllMovies, type Movie } from '../data/movies';
+import { fetchMovieById } from '../services/movieService';
 import Hls from 'hls.js';
 import './ClipPlayer.css';
 
@@ -40,16 +41,36 @@ const fmt = (s: number) => {
   return `${m}:${sec < 10 ? '0' : ''}${sec}`;
 };
 
+const findStaticMovie = (mid: string | null | undefined): Movie | null => {
+  if (!mid) return null;
+  const exact = staticAllMovies.find(m => m.id === mid);
+  if (exact) return exact;
+  const normalizedMid = mid.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return (
+    staticAllMovies.find(m => {
+      const normalizedTitle = m.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      return normalizedTitle === normalizedMid || normalizedTitle.includes(normalizedMid.slice(0, 8));
+    }) ?? null
+  );
+};
+
 export default function ClipPlayer() {
-  const { clipId } = useParams<{ movieSlug: string; clipId: string }>();
+  const { movieSlug, clipId } = useParams<{ movieSlug: string; clipId: string }>();
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const hlsManagedRef = useRef(false);
+  const hasSeekedRef = useRef(false);
+  const hasInitSubRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [clipData, setClipData] = useState<ClipRow | null>(null);
+  const [movie, setMovie] = useState<Movie | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isBuffering, setIsBuffering] = useState(true);
+  const [isNativePlayer, setIsNativePlayer] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -85,104 +106,359 @@ export default function ClipPlayer() {
     }, 700);
   };
 
-  // ── 1. Fetch clip row from Supabase ──────────────────────────────────────
+  // ── 1. Fetch clip row from Supabase + resolve movie metadata ─────────────
   useEffect(() => {
-    if (!clipId) { setError('No clip ID provided.'); setLoading(false); return; }
+    let cancelled = false;
+    let fadeTimer: number | null = null;
+    let hideTimer: number | null = null;
 
-    supabase
-      .from('clips')
-      .select('*')
-      .eq('id', clipId)
-      .single()
-      .then(({ data, error: err }) => {
+    setLoading(true);
+    setError(null);
+    setClipData(null);
+    setMovie(null);
+    setIsBuffering(true);
+    setShowLogo(true);
+    setLogoFading(false);
+    hasSeekedRef.current = false;
+    hasInitSubRef.current = false;
+
+    if (!clipId) {
+      setError('No clip ID provided.');
+      setShowLogo(false);
+      setLoading(false);
+      return;
+    }
+
+    const fetchTimeout = window.setTimeout(() => {
+      if (!cancelled) {
+        setError('Timed out loading clip. Please check your connection and try again.');
+        setShowLogo(false);
+        setLoading(false);
+      }
+    }, 15000);
+
+    const loadClip = async () => {
+      try {
+        const { data, error: err } = await supabase
+          .from('clips')
+          .select('*')
+          .eq('id', clipId)
+          .single();
+
+        if (cancelled) return;
+        window.clearTimeout(fetchTimeout);
+
         if (err || !data) {
           setError('Clip not found or has expired.');
           setShowLogo(false);
-        } else {
-          setClipData(data as ClipRow);
-          setClipDuration(data.end_time - data.start_time);
-          // Fade logo out after 1.8s
-          setTimeout(() => setLogoFading(true), 1400);
-          setTimeout(() => setShowLogo(false), 2000);
+          setLoading(false);
+          return;
         }
+
+        const start = Number(data.start_time);
+        const end = Number(data.end_time);
+        const normalizedClip: ClipRow = {
+          id: data.id,
+          movie_id: data.movie_id || movieSlug || '',
+          start_time: Number.isFinite(start) ? Math.max(0, start) : 0,
+          end_time: Number.isFinite(end) ? Math.max(0, end) : 0,
+        };
+
+        if (normalizedClip.end_time <= normalizedClip.start_time) {
+          normalizedClip.end_time = normalizedClip.start_time + 30;
+        }
+
+        // Resolve live movie data from Supabase first, falling back to full static catalog
+        const resolvedMovie =
+          (normalizedClip.movie_id ? await fetchMovieById(normalizedClip.movie_id) : null) ??
+          findStaticMovie(normalizedClip.movie_id) ??
+          findStaticMovie(movieSlug);
+
+        if (cancelled) return;
+
+        if (!resolvedMovie?.videoUrl) {
+          setError(`Video source not available. (movie_id: ${normalizedClip.movie_id || movieSlug || 'unknown'})`);
+          setShowLogo(false);
+          setLoading(false);
+          return;
+        }
+
+        setMovie(resolvedMovie);
+        setClipData(normalizedClip);
+        setClipDuration(normalizedClip.end_time - normalizedClip.start_time);
         setLoading(false);
-      });
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-  }, [clipId]);
 
-  // ── 2. Once we have the clip, load the video ─────────────────────────────
+        fadeTimer = window.setTimeout(() => setLogoFading(true), 1400);
+        hideTimer = window.setTimeout(() => setShowLogo(false), 2000);
+      } catch (e) {
+        if (cancelled) return;
+        window.clearTimeout(fetchTimeout);
+        console.error('[ClipPlayer] Failed to load clip:', e);
+        setError('Unable to load clip. Please check your connection and try again.');
+        setShowLogo(false);
+        setLoading(false);
+      }
+    };
+
+    loadClip();
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!cancelled) setSession(session);
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(fetchTimeout);
+      if (fadeTimer) window.clearTimeout(fadeTimer);
+      if (hideTimer) window.clearTimeout(hideTimer);
+    };
+  }, [clipId, movieSlug, reloadKey]);
+
+  // ── 2. Once we have the clip & movie, load the video ─────────────────────
   useEffect(() => {
-    if (!clipData || !videoRef.current) return;
-    let hls: any = null;
-    const mid = clipData.movie_id;
-    const movie = featuredMovies.find(
-      m => m.id === mid || (mid && m.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').includes(mid.replace(/[^a-z0-9]+/g, '-').slice(0, 8)))
-    );
-    const src = movie?.videoUrl;
-    if (!src) { setError(`Video source not available. (movie_id: ${mid})`); return; }
-
     const video = videoRef.current;
+    const src = movie?.videoUrl;
+    if (!clipData || !src || !video) return;
 
-    const seekToStart = () => {
-      video.currentTime = clipData.start_time;
+    let cancelled = false;
+    let autoplayBlocked = false;
+    let hls: Hls | null = null;
+    let networkRetries = 0;
+    let mediaErrorRecoveries = 0;
+    const startTime = clipData.start_time;
+    const isOffline = !navigator.onLine;
+
+    hasSeekedRef.current = false;
+    hlsManagedRef.current = false;
+    setIsNativePlayer(false);
+    setIsBuffering(true);
+    setHasEnded(false);
+    setElapsed(0);
+
+    const attemptPlay = () => {
+      if (cancelled) return;
+      video.play()
+        .then(() => {
+          if (cancelled) return;
+          setIsPlaying(true);
+          setShowControls(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          // Autoplay blocked on direct shared link — retry muted so playback starts instead of hanging
+          if (err?.name === 'NotAllowedError' && !video.muted) {
+            video.muted = true;
+            setIsMuted(true);
+            video.play()
+              .then(() => {
+                if (!cancelled) setIsPlaying(true);
+              })
+              .catch(() => {
+                if (!cancelled) {
+                  autoplayBlocked = true;
+                  setIsPlaying(false);
+                  setIsBuffering(false);
+                  setShowControls(true);
+                }
+              });
+          } else {
+            autoplayBlocked = true;
+            setIsPlaying(false);
+            setIsBuffering(false);
+            setShowControls(true);
+          }
+        });
+    };
+
+    const seekToStartOnce = () => {
+      if (hasSeekedRef.current) return;
+      hasSeekedRef.current = true;
+      if (startTime > 0 && Math.abs(video.currentTime - startTime) > 1.5) {
+        try {
+          video.currentTime = startTime;
+        } catch {
+          // Ignore seek errors before metadata is ready
+        }
+      }
+    };
+
+    const onLoadedMetadataSeek = () => {
+      seekToStartOnce();
+    };
+
+    const tryNativeFallback = () => {
+      if (cancelled) return;
+      console.warn('[ClipPlayer] Falling back to native playback');
+      if (hls) {
+        hls.destroy();
+        hls = null;
+      }
+      hlsRef.current = null;
+      hlsManagedRef.current = false;
+      setIsNativePlayer(true);
+      video.removeAttribute('crossorigin');
+      video.removeAttribute('src');
+      video.load();
+      video.src = src;
+      video.addEventListener('loadedmetadata', onLoadedMetadataSeek, { once: true });
+      video.load();
+      attemptPlay();
     };
 
     if (src.includes('.m3u8') && Hls.isSupported()) {
-      hls = new Hls({ 
-        enableWorker: true, 
+      hlsManagedRef.current = true;
+      hls = new Hls({
+        enableWorker: !isOffline,
+        autoStartLoad: true,
+        lowLatencyMode: false,
+        startPosition: startTime > 0 ? startTime : -1,
+        startLevel: 0,
         maxBufferLength: 30,
-        fragLoadingTimeOut: 40000,
-        fragLoadingMaxRetry: 6,
-        fragLoadingRetryDelay: 1000,
-        enableSoftwareAES: true 
+        maxMaxBufferLength: 60,
+        manifestLoadingTimeOut: isOffline ? 8000 : 30000,
+        levelLoadingTimeOut: isOffline ? 8000 : 30000,
+        fragLoadingTimeOut: isOffline ? 10000 : 40000,
+        fragLoadingMaxRetry: isOffline ? 3 : 6,
+        fragLoadingRetryDelay: isOffline ? 500 : 1000,
+        levelLoadingRetryDelay: isOffline ? 500 : 1000,
+        nudgeMaxRetry: 5,
+        nudgeOffset: 0.1,
+        enableSoftwareAES: true,
       });
       hlsRef.current = hls;
+      video.addEventListener('loadedmetadata', onLoadedMetadataSeek, { once: true });
       hls.attachMedia(video);
-      hls.on(Hls.Events.MEDIA_ATTACHED, () => hls.loadSource(src));
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        seekToStart();
-        video.play().then(() => setIsPlaying(true)).catch(() => {});
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => {
+        if (!cancelled) hls?.loadSource(src);
       });
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (cancelled) return;
+        if (video.readyState >= 1) seekToStartOnce();
+        attemptPlay();
+      });
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (cancelled || !data.fatal) return;
+        console.error('[ClipPlayer] Fatal HLS error:', data.type, data.details);
+
+        if (
+          data.details === 'bufferAppendError' ||
+          data.details === 'bufferAppendingError'
+        ) {
+          tryNativeFallback();
+          return;
+        }
+
+        switch (data.type) {
+          case Hls.ErrorTypes.NETWORK_ERROR: {
+            const isManifestError =
+              data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+              data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
+              data.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR ||
+              data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR ||
+              data.details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT;
+
+            if (isManifestError || !navigator.onLine || networkRetries >= 3) {
+              setError(
+                !navigator.onLine
+                  ? 'You appear to be offline. Please connect to the internet to play this clip.'
+                  : 'Unable to load the clip stream. Please try again.'
+              );
+              setIsBuffering(false);
+              setShowLogo(false);
+            } else {
+              networkRetries++;
+              hls?.startLoad(startTime > 0 ? startTime : -1);
+            }
+            break;
+          }
+          case Hls.ErrorTypes.MEDIA_ERROR:
+            if (data.details === 'bufferStalledError') {
+              hls?.startLoad();
+            } else if (mediaErrorRecoveries === 0) {
+              mediaErrorRecoveries++;
+              hls?.recoverMediaError();
+            } else if (mediaErrorRecoveries === 1) {
+              mediaErrorRecoveries++;
+              hls?.swapAudioCodec();
+              hls?.recoverMediaError();
+            } else {
+              tryNativeFallback();
+            }
+            break;
+          default:
+            setError('Unable to play this clip. Please try again.');
+            setIsBuffering(false);
+            setShowLogo(false);
+            break;
+        }
+      });
+    } else if (!src.includes('.m3u8') || video.canPlayType('application/vnd.apple.mpegurl')) {
+      setIsNativePlayer(true);
+      video.removeAttribute('crossorigin');
       video.src = src;
-      video.addEventListener('loadedmetadata', seekToStart, { once: true });
-      video.play().then(() => setIsPlaying(true)).catch(() => {});
+      video.addEventListener('loadedmetadata', onLoadedMetadataSeek, { once: true });
+      video.load();
+      attemptPlay();
     } else {
-      video.src = src;
-      video.addEventListener('loadedmetadata', seekToStart, { once: true });
-      video.play().then(() => setIsPlaying(true)).catch(() => {});
+      setError('Your browser does not support HLS video streaming.');
+      setIsBuffering(false);
+      setShowLogo(false);
     }
 
-    return () => { hlsRef.current?.destroy(); hlsRef.current = null; };
-  }, [clipData]);
+    // Safety guard so a dead stream never spins forever
+    const loadingGuard = window.setTimeout(() => {
+      if (cancelled) return;
+      if (!autoplayBlocked && video.readyState < 2) {
+        setError('This clip is taking too long to load. Please check your connection and try again.');
+        setIsBuffering(false);
+        setShowLogo(false);
+      }
+    }, 25000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(loadingGuard);
+      video.removeEventListener('loadedmetadata', onLoadedMetadataSeek);
+      if (hls) {
+        hls.destroy();
+      }
+      hlsRef.current = null;
+      hlsManagedRef.current = false;
+    };
+  }, [clipData, movie]);
 
   // ── 2b. Load subtitles ───────────────────────────────────────────────────
   useEffect(() => {
-    if (!clipData) return;
-    const mid = clipData.movie_id;
-    const movie = featuredMovies.find(
-      m => m.id === mid || m.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').includes(mid.replace(/[^a-z0-9]+/g, '-').slice(0, 8))
-    );
-    
-    // Default to Filipino on first load if not set
-    if (activeSubIdx === -1 && movie?.subtitles) {
+    if (!movie?.subtitles?.length) {
+      setSubtitleCues([]);
+      setActiveSubtitle('');
+      return;
+    }
+
+    // Default to Filipino once on initial load (allow user to turn subtitles Off afterwards)
+    if (!hasInitSubRef.current) {
+      hasInitSubRef.current = true;
       const filIdx = movie.subtitles.findIndex(s => s.label.toLowerCase() === 'filipino');
       setActiveSubIdx(filIdx !== -1 ? filIdx : 0);
       return;
     }
 
-    const vttUrl = movie?.subtitles?.[activeSubIdx]?.url;
+    const vttUrl = activeSubIdx >= 0 ? movie.subtitles[activeSubIdx]?.url : undefined;
     if (!vttUrl) {
       setSubtitleCues([]);
       setActiveSubtitle('');
       return;
     }
 
+    let cancelled = false;
     fetch(vttUrl)
       .then(r => r.text())
-      .then(raw => setSubtitleCues(parseVTT(raw)))
+      .then(raw => {
+        if (!cancelled) setSubtitleCues(parseVTT(raw));
+      })
       .catch(() => {});
-  }, [clipData, activeSubIdx]);
+
+    return () => { cancelled = true; };
+  }, [movie, activeSubIdx]);
 
   // ── 3. Progress tracking + clip boundary enforcement ─────────────────────
   useEffect(() => {
@@ -196,8 +472,12 @@ export default function ClipPlayer() {
       const t = video.currentTime;
       const cue = subtitleCues.find(c => t >= c.start && t <= c.end);
       setActiveSubtitle(cue?.text ?? '');
-      // Enforce clip end
-      if (video.currentTime >= clipData.end_time) {
+      // Enforce clip end only after we have reached the clip range
+      if (
+        clipData.end_time > clipData.start_time &&
+        (hasSeekedRef.current || video.currentTime >= clipData.start_time - 0.5) &&
+        video.currentTime >= clipData.end_time
+      ) {
         video.pause();
         video.currentTime = clipData.end_time;
         setIsPlaying(false);
@@ -215,12 +495,16 @@ export default function ClipPlayer() {
     if (!video || !canvasRef.current) return;
 
     const sample = () => {
-      if (video.paused || video.ended) return;
-      const ctx = canvasRef.current!.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, 1, 1);
-        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-        setAmbientColor(`rgba(${r}, ${g}, ${b}, 0.5)`);
+      if (video.paused || video.ended || video.readyState < 2) return;
+      try {
+        const ctx = canvasRef.current?.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(video, 0, 0, 1, 1);
+          const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+          setAmbientColor(`rgba(${r}, ${g}, ${b}, 0.5)`);
+        }
+      } catch {
+        // Ignore cross-origin canvas taint errors
       }
     };
 
@@ -314,11 +598,6 @@ export default function ClipPlayer() {
   };
 
 
-  const movie = clipData ? featuredMovies.find(m => {
-    const mid = clipData.movie_id;
-    return m.id === mid || m.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').includes(mid.replace(/[^a-z0-9]+/g, '-').slice(0, 8));
-  }) : null;
-
   // ── Loading / Error screens ───────────────────────────────────────────────
   if (loading) return (
     <div className="cp-screen">
@@ -330,9 +609,12 @@ export default function ClipPlayer() {
   if (error) return (
     <div className="cp-screen">
       <div className="cp-error-icon">✂</div>
-      <h2 className="cp-error-title">Clip Not Found</h2>
+      <h2 className="cp-error-title">Unable to Play Clip</h2>
       <p className="cp-hint">{error}</p>
-      <button className="cp-home-btn" onClick={() => navigate('/browse')}>Go Home</button>
+      <div className="cp-error-actions">
+        <button className="cp-home-btn" onClick={() => setReloadKey(k => k + 1)}>Retry</button>
+        <button className="cp-home-btn cp-home-btn--secondary" onClick={() => navigate('/browse')}>Go Home</button>
+      </div>
     </div>
   );
 
@@ -429,7 +711,38 @@ export default function ClipPlayer() {
         playsInline
         webkit-playsinline="true"
         preload="auto"
+        {...(!isNativePlayer ? { crossOrigin: 'anonymous' } : {})}
+        onWaiting={() => setIsBuffering(true)}
+        onCanPlay={() => setIsBuffering(false)}
+        onPlaying={() => {
+          setIsBuffering(false);
+          setIsPlaying(true);
+        }}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onLoadedMetadata={() => {
+          if (clipData && videoRef.current && !hasSeekedRef.current) {
+            hasSeekedRef.current = true;
+            if (clipData.start_time > 0 && Math.abs(videoRef.current.currentTime - clipData.start_time) > 1.5) {
+              videoRef.current.currentTime = clipData.start_time;
+            }
+          }
+        }}
+        onError={() => {
+          // Ignore spurious native errors while hls.js owns the video element
+          if (hlsManagedRef.current) return;
+          setError('Unable to play this clip. The video source may be invalid or unavailable.');
+          setIsBuffering(false);
+          setIsPlaying(false);
+        }}
       />
+
+      {/* Buffering spinner when stream is loading after splash */}
+      {isBuffering && !showLogo && !hasEnded && (
+        <div className="cp-buffering-overlay">
+          <div className="cp-spinner" />
+        </div>
+      )}
 
       {/* Gradient overlays */}
       <div className="cp-gradient-top" />
