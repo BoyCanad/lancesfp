@@ -94,9 +94,68 @@ body { background: #000; }
   height: 100svh;
   background: #000;
   overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+.cp-stage-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10;
+}
+
+@media (max-width: 896px) and (orientation: portrait) {
+  .cp-stage-wrapper {
+    width: 100vw;
+    height: calc(100vw * 9 / 16);
+    flex: none;
+    background: #000;
+    overflow: hidden;
+  }
+
+  .cp-top-bar {
+    padding: 8px 15px !important;
+  }
+
+  .cp-mobile-top-title {
+    font-size: 0.9rem !important;
+  }
+
+  .cp-controls {
+    padding: 8px 15px 4px 15px !important;
+  }
+
+  .cp-timeline-container {
+    margin-bottom: 8px !important;
+  }
+
+  .cp-center-controls {
+    gap: 30px !important;
+  }
+
+  .cp-custom-subtitle-container {
+    bottom: 56px !important;
+  }
+
+  .cp-custom-subtitle-text {
+    font-size: 0.8rem !important;
+    line-height: 1.3 !important;
+    padding: 0 12px !important;
+  }
+
+  .cp-unmute-pill {
+    top: 46px !important;
+    padding: 5px 12px !important;
+    font-size: 0.75rem !important;
+  }
 }
 
 /* ── Video ───────────────────────────────────────────── */

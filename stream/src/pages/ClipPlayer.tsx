@@ -710,6 +710,9 @@ export default function ClipPlayer() {
       
       <canvas ref={canvasRef} width="1" height="1" style={{ display: 'none' }} />
 
+      {/* Stage wrapper — enforced 16:9 in portrait, just like VideoPlayer */}
+      <div className="cp-stage-wrapper">
+
       {/* Visual Indicators (Centered bubble) */}
       {activeIndicator && (activeIndicator.type === 'play' || activeIndicator.type === 'pause') && (
         <div key={activeIndicator.key} className={`cp-indicator cp-indicator--${activeIndicator.type}`}>
@@ -1037,6 +1040,8 @@ export default function ClipPlayer() {
             <span>Audio & Subtitles</span>
           </div>
         </div>
+      </div>
+
       </div>
 
       {/* Speed Menu Bottom Sheet for Mobile */}
