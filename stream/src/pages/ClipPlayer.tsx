@@ -516,7 +516,29 @@ export default function ClipPlayer() {
 
   // ── 3c. Fullscreen Change Handler ──────────────────────────────────────
   useEffect(() => {
-    const handleFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+    const handleFsChange = async () => {
+      const isFull = !!document.fullscreenElement;
+      setIsFullscreen(isFull);
+
+      if (isFull) {
+        try {
+          if (window.screen.orientation && 'lock' in window.screen.orientation) {
+            // @ts-ignore
+            await window.screen.orientation.lock('landscape');
+          }
+        } catch {
+          // Ignore orientation lock errors (e.g. desktop or unsupported browsers)
+        }
+      } else {
+        try {
+          if (window.screen.orientation && 'unlock' in window.screen.orientation) {
+            window.screen.orientation.unlock();
+          }
+        } catch {
+          // Ignore orientation unlock errors
+        }
+      }
+    };
     document.addEventListener('fullscreenchange', handleFsChange);
     return () => document.removeEventListener('fullscreenchange', handleFsChange);
   }, []);
@@ -611,11 +633,26 @@ export default function ClipPlayer() {
     }
   };
 
-  const toggleFullscreen = () => {
+  const toggleFullscreen = async () => {
     if (!document.fullscreenElement) {
-      containerRef.current?.requestFullscreen().catch(() => {});
+      try {
+        await containerRef.current?.requestFullscreen();
+        if (window.screen.orientation && 'lock' in window.screen.orientation) {
+          // @ts-ignore
+          await window.screen.orientation.lock('landscape');
+        }
+      } catch {
+        // Ignore fullscreen / orientation lock errors
+      }
     } else {
-      document.exitFullscreen().catch(() => {});
+      try {
+        await document.exitFullscreen();
+        if (window.screen.orientation && 'unlock' in window.screen.orientation) {
+          window.screen.orientation.unlock();
+        }
+      } catch {
+        // Ignore exit fullscreen / orientation unlock errors
+      }
     }
   };
 
