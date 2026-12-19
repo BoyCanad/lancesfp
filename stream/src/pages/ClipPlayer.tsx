@@ -840,9 +840,6 @@ export default function ClipPlayer() {
         </div>
       )}
 
-      {/* Paused Gradient Overlay */}
-      <div className={`cp-paused-gradient ${!isPlaying && !hasEnded && !showLogo ? 'visible' : ''}`} />
-
       {/* Top bar — redesigned like VideoPlayer */}
       <div 
         className={`cp-top-bar ${showControls ? 'visible' : ''}`}
@@ -903,26 +900,6 @@ export default function ClipPlayer() {
         >
           <RotateCw size={36} />
           <span className="cp-skip-label">10</span>
-        </button>
-      </div>
-
-      {/* Paused Info Panel — fades in on left when paused */}
-      <div 
-        className={`cp-paused-info ${!isPlaying && !hasEnded && !showLogo ? 'visible' : ''}`}
-        onClick={e => e.stopPropagation()}
-      >
-        {movie?.logo
-          ? <img src={movie.logo} className="cp-paused-logo" alt={movie.title} />
-          : <span className="cp-paused-title-text">{movie?.title}</span>
-        }
-        {movie?.description && (
-          <p className="cp-paused-desc">{movie.description}</p>
-        )}
-        <button
-          className="cp-paused-watch-btn"
-          onClick={e => { e.stopPropagation(); navigate(session ? `/watch/${clipData?.movie_id}` : '/login'); }}
-        >
-          {session ? 'Watch Full Movie' : 'Sign in to watch full movie'}
         </button>
       </div>
 

@@ -122,23 +122,82 @@ body { background: #000; }
   }
 
   .cp-top-bar {
-    padding: 8px 15px !important;
+    padding: 8px 12px !important;
+  }
+
+  .cp-back-btn {
+    padding: 4px !important;
+  }
+
+  .cp-back-btn svg {
+    width: 22px;
+    height: 22px;
   }
 
   .cp-mobile-top-title {
-    font-size: 0.9rem !important;
+    font-size: 0.85rem !important;
+    max-width: 45%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cp-watch-full-btn {
+    font-size: 0.72rem !important;
+    padding: 5px 10px !important;
   }
 
   .cp-controls {
-    padding: 8px 15px 4px 15px !important;
+    padding: 6px 12px 6px 12px !important;
   }
 
   .cp-timeline-container {
-    margin-bottom: 8px !important;
+    margin-bottom: 6px !important;
+    gap: 10px !important;
+  }
+
+  .cp-time-remaining {
+    font-size: 0.78rem !important;
+    min-width: 40px !important;
   }
 
   .cp-center-controls {
-    gap: 30px !important;
+    gap: 28px !important;
+  }
+
+  .cp-center-btn svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .cp-center-play {
+    transform: scale(1.15) !important;
+  }
+
+  .cp-center-play svg {
+    width: 34px;
+    height: 34px;
+  }
+
+  .cp-skip-label {
+    font-size: 0.72rem !important;
+  }
+
+  .cp-mobile-bottom-row {
+    gap: 16px !important;
+    padding: 4px 0 !important;
+    justify-content: space-around !important;
+  }
+
+  .cp-mobile-bottom-btn {
+    font-size: 0.76rem !important;
+    gap: 5px !important;
+    white-space: nowrap;
+  }
+
+  .cp-mobile-bottom-btn svg {
+    width: 16px !important;
+    height: 16px !important;
   }
 
   .cp-custom-subtitle-container {
