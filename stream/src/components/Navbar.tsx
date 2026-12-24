@@ -262,7 +262,7 @@ export default function Navbar() {
   }, [isSearchExpanded]);
 
   const handleSearchClick = () => {
-    setIsSearchExpanded(true);
+    navigate('/search');
   };
 
   if (isMobile && location.pathname === '/search') {
@@ -295,33 +295,15 @@ export default function Navbar() {
 
         {/* Right Controls */}
           <div className="navbar__right">
-            <div className={`navbar__search-container ${isSearchExpanded ? 'expanded' : ''}`}>
-              <Search 
-                size={22} 
-                color="white" 
-                className="navbar__search-icon" 
-                onClick={handleSearchClick}
-              />
-              <input
-                ref={searchInputRef}
-                type="text"
-                className="navbar__search-input"
-                placeholder="Titles, people, genres"
-                value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onBlur={() => {
-                  if (searchQuery === '') setTimeout(() => setIsSearchExpanded(false), 200);
-                }}
-              />
-              {isSearchExpanded && searchQuery !== '' && (
-                <X 
-                  size={18} 
-                  color="white" 
-                  className="navbar__clear-icon" 
-                  onClick={() => handleSearchChange('')}
-                />
-              )}
-            </div>
+            <button
+              type="button"
+              className={`navbar__search-btn ${location.pathname === '/search' ? 'active' : ''}`}
+              onClick={handleSearchClick}
+              aria-label="Search"
+              title="Search"
+            >
+              <Search size={20} color="white" />
+            </button>
           
           <div className="navbar__icon-wrapper" onClick={() => navigate('/downloads')} style={{ cursor: 'pointer' }} title="Downloads">
             <Download size={22} color="white" />

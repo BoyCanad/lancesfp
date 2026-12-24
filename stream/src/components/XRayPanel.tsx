@@ -392,7 +392,16 @@ export default function XRayPanel({ xRay, currentTime, onActorClick, onSeek, onS
                   </div>
                   <div className="xray-all-panel__row-body">
                     <div className="xray-all-panel__row-info">
-                      <span className="xray-all-panel__row-name">{song.title}</span>
+                      <div className="xray-song-title-row">
+                        <span className="xray-all-panel__row-name">{song.title}</span>
+                        {activeSongs.some(s => s.title === song.title) && (
+                          <div className="xray-panel__song-visualizer" aria-label="Playing">
+                            <span className="bar" />
+                            <span className="bar" />
+                            <span className="bar" />
+                          </div>
+                        )}
+                      </div>
                       <span className="xray-all-panel__row-sub">
                         {song.start !== undefined ? `Starts at ${formatTime(song.start)}` : song.artist || ''}
                       </span>
@@ -655,7 +664,6 @@ export default function XRayPanel({ xRay, currentTime, onActorClick, onSeek, onS
             <span className="xray-panel__title">X-Ray</span>
             {expanded ? <ChevronUp size={14} className="xray-panel__chevron" /> : <ChevronDown size={14} className="xray-panel__chevron" />}
           </button>
-          <span className="xray-panel__badge">IMDb</span>
           <button className="xray-panel__all-btn" onClick={() => { setShowAll(true); setActiveTab('scene'); }}>
             All <ChevronRight size={14} />
           </button>
@@ -675,7 +683,14 @@ export default function XRayPanel({ xRay, currentTime, onActorClick, onSeek, onS
                   <div className="xray-panel__song-icon">
                     <img src="/images/artwork.webp" alt={song.title} />
                   </div>
-                  <span className="xray-panel__song-title">{song.title}</span>
+                  <div className="xray-panel__song-meta">
+                    <span className="xray-panel__song-title">{song.title}</span>
+                    <div className="xray-panel__song-visualizer" aria-label="Playing">
+                      <span className="bar" />
+                      <span className="bar" />
+                      <span className="bar" />
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>

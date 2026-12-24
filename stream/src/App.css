@@ -10,7 +10,8 @@
 @media (max-width: 768px) {
   .app {
     overflow-x: hidden;
-    padding-bottom: 0; /* Removed excessive blank space */
+    padding-bottom: 0;
+    /* Removed excessive blank space */
   }
 }
 
@@ -24,7 +25,8 @@
 @media (max-width: 768px) {
   .app__main {
     overflow-x: hidden;
-    padding-bottom: 110px; /* Space for mobile nav */
+    padding-bottom: 110px;
+    /* Space for mobile nav */
   }
 }
 
@@ -32,7 +34,45 @@
   display: flex;
   flex-direction: column;
   gap: 28px;
-  padding-top: 12px;
+  padding-top: 28px;
+  margin-top: -40px;
+  position: relative;
+  z-index: 30;
+  background: linear-gradient(to bottom,
+      transparent 0%,
+      rgba(13, 13, 20, 0.45) 48px,
+      rgba(15, 15, 25, 0.72) 160px,
+      rgba(15, 15, 25, 0.35) 55%,
+      transparent 100%);
+}
+
+.app__rows::before {
+  content: '';
+  position: absolute;
+  top: -72px;
+  left: 0;
+  right: 0;
+  height: 112px;
+  background: linear-gradient(to bottom,
+      transparent 0%,
+      rgba(13, 13, 20, 0.18) 25%,
+      rgba(13, 13, 20, 0.58) 58%,
+      rgba(13, 13, 20, 0.92) 86%,
+      #0d0d14 100%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+@media (max-width: 768px) {
+  .app__rows {
+    margin-top: 0;
+    padding-top: 12px;
+    background: transparent;
+  }
+
+  .app__rows::before {
+    display: none;
+  }
 }
 
 /* Footer */

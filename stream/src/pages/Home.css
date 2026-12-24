@@ -1,6 +1,36 @@
 .app__main {
-  min-height: 100vh;
-  background: #141414;
+  min-height: 100dvh;
+  background-color: var(--bg-primary);
+  background-image:
+    radial-gradient(ellipse 80% 420px at 50% 0%, rgba(124, 58, 237, 0.14) 0%, rgba(19, 19, 31, 0.25) 45%, transparent 75%),
+    radial-gradient(ellipse 65% 520px at 15% 42%, rgba(99, 102, 241, 0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 65% 520px at 85% 78%, rgba(124, 58, 237, 0.07) 0%, transparent 70%),
+    linear-gradient(
+      180deg,
+      #0d0d14 0%,
+      #0f0f19 24%,
+      #121220 52%,
+      #0f0f18 78%,
+      #0b0b12 100%
+    );
+  position: relative;
+}
+
+@media (max-width: 768px) {
+  .app__main {
+    background-color: #0d0d14;
+    background-image:
+      radial-gradient(ellipse 90% 380px at 50% 62%, rgba(124, 58, 237, 0.11) 0%, transparent 70%),
+      radial-gradient(ellipse 75% 420px at 85% 88%, rgba(99, 102, 241, 0.08) 0%, transparent 70%),
+      linear-gradient(
+        180deg,
+        #0d0d14 0%,
+        #0d0d14 52%,
+        #10101c 70%,
+        #121222 86%,
+        #0b0b12 100%
+      );
+  }
 }
 
 .app__rows {
