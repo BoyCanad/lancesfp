@@ -8,7 +8,7 @@ import type { Movie } from '../data/movies';
 import { fetchMovieById, fetchMovieRows, fetchTop10MovieIds } from '../services/movieService';
 import { addToMyList, removeFromMyList, isInMyList } from '../services/listService';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { getWatchProgress, type WatchProgress } from '../services/profileService';
+import { getWatchProgress, subscribeWatchProgress, type WatchProgress } from '../services/profileService';
 import ContentRow from '../components/ContentRow';
 import RateButton from '../components/RateButton';
 import BarkadaSection from '../components/BarkadaSection';
@@ -169,10 +169,11 @@ export default function MovieDetail() {
   useEffect(() => {
     if (!movie) return;
 
+    const stored = localStorage.getItem('activeProfile');
+    if (!stored) return;
+    const profile = JSON.parse(stored);
+
     const fetchProgress = () => {
-      const stored = localStorage.getItem('activeProfile');
-      if (!stored) return;
-      const profile = JSON.parse(stored);
       getWatchProgress(profile.id).then(allProgress => {
         const movieProgress = allProgress.find(p => p.movie_id === movie.id);
         setProgress(movieProgress ?? null);
@@ -181,12 +182,7 @@ export default function MovieDetail() {
 
     fetchProgress(); // run immediately on mount / movie change
 
-    // Re-fetch whenever the user navigates back to this tab/page
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') fetchProgress();
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    return subscribeWatchProgress(profile.id, fetchProgress);
   }, [movie?.id]);
 
   useVideoFade(videoRef, isMuted, trailerActive);

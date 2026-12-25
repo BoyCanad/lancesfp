@@ -657,8 +657,8 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
   // Pre-roll studio logo intro (Paramount+ style) — only for fresh titles with no watch progress
   const isElBimboIntro = id === 'ang-huling-el-bimbo-play' || id === 'ang-huling-el-bimbo-play-xray';
   const STUDIO_INTRO_URL = isElBimboIntro
-    ? 'https://res.cloudinary.com/dtzphltjc/video/upload/v1798157023/logoaniel_hs9u0j.mp4'
-    : 'https://res.cloudinary.com/dtzphltjc/video/upload/v1798157023/logoani_yonzjm.mp4';
+    ? 'https://res.cloudinary.com/dtzphltjc/video/upload/f_mp4,vc_h264,q_auto/v1798157023/logoaniel_hs9u0j.mp4'
+    : 'https://res.cloudinary.com/dtzphltjc/video/upload/f_mp4,vc_h264,q_auto/v1798157023/logoani_yonzjm.mp4';
   const [introState, setIntroState] = useState<'checking' | 'playing' | 'done'>(() => {
     const hasClip = location.search.includes('clip=');
     return (!hasClip && navigator.onLine) ? 'checking' : 'done';

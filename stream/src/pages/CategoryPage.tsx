@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Play, Plus, Check, Info, ArrowLeft, Search } from 'lucide-react';
 import { elBimboFeatured, allMovies, type Movie } from '../data/movies';
 import { isInMyList, addToMyList, removeFromMyList } from '../services/listService';
-import { getWatchProgress } from '../services/profileService';
+import { getWatchProgress, subscribeWatchProgress } from '../services/profileService';
 import { useVideoFade } from '../hooks/useVideoFade';
 import ContentRow from '../components/ContentRow';
 import type { Profile } from '../services/profileService';
@@ -57,6 +57,7 @@ export default function CategoryPage() {
     const handleResize = () => setIsDesktop(window.innerWidth > 768);
     window.addEventListener('resize', handleResize);
     
+    let unsubscribeProgress: (() => void) | null = null;
     // Get profile and fetch progress (matching Home.tsx logic)
     const stored = localStorage.getItem('activeProfile');
     if (stored) {
@@ -64,44 +65,52 @@ export default function CategoryPage() {
         const profile = JSON.parse(stored);
         setActiveProfile(profile);
         
-        getWatchProgress(profile.id).then(progress => {
-          const watchedItems = progress
-            .map(wp => {
-              const movie = allMovies.find(m => m.id === wp.movie_id);
-              if (!movie) return null;
-              let currentEpisode;
-              if (movie.mediaType === 'show' && movie.id.startsWith('tmdb-')) {
-                try {
-                  const vidRaw = localStorage.getItem('vidLinkProgress');
-                  if (vidRaw) {
-                    const vp = JSON.parse(vidRaw);
-                    const entry = vp[movie.id.replace('tmdb-', '')];
-                    if (entry?.last_season_watched && entry?.last_episode_watched) {
-                      const s = parseInt(entry.last_season_watched);
-                      const e = parseInt(entry.last_episode_watched);
-                      const season = movie.seasons?.find(ss => ss.seasonNumber === s);
-                      const ep = season?.episodes.find(ee => ee.episodeNumber === e);
-                      currentEpisode = { season: s, episode: e, title: ep?.title || `Episode ${e}` };
+        const loadProgress = () => {
+          getWatchProgress(profile.id).then(progress => {
+            const watchedItems = progress
+              .map(wp => {
+                const movie = allMovies.find(m => m.id === wp.movie_id);
+                if (!movie) return null;
+                let currentEpisode;
+                if (movie.mediaType === 'show' && movie.id.startsWith('tmdb-')) {
+                  try {
+                    const vidRaw = localStorage.getItem('vidLinkProgress');
+                    if (vidRaw) {
+                      const vp = JSON.parse(vidRaw);
+                      const entry = vp[movie.id.replace('tmdb-', '')];
+                      if (entry?.last_season_watched && entry?.last_episode_watched) {
+                        const s = parseInt(entry.last_season_watched);
+                        const e = parseInt(entry.last_episode_watched);
+                        const season = movie.seasons?.find(ss => ss.seasonNumber === s);
+                        const ep = season?.episodes.find(ee => ee.episodeNumber === e);
+                        currentEpisode = { season: s, episode: e, title: ep?.title || `Episode ${e}` };
+                      }
                     }
-                  }
-                } catch (e) {}
-              }
+                  } catch (e) {}
+                }
 
-              return {
-                ...movie,
-                progress: (wp.progress_ms / wp.duration_ms) * 100,
-                duration_ms: wp.duration_ms,
-                ...(currentEpisode ? { currentEpisode } : {})
-              };
-            })
-            .filter(Boolean) as Movie[];
-          setDynamicContinueWatching(watchedItems);
-        });
+                return {
+                  ...movie,
+                  progress: (wp.progress_ms / wp.duration_ms) * 100,
+                  duration_ms: wp.duration_ms,
+                  ...(currentEpisode ? { currentEpisode } : {})
+                };
+              })
+              .filter(Boolean) as Movie[];
+            setDynamicContinueWatching(watchedItems);
+          }).catch(() => {});
+        };
+
+        loadProgress();
+        unsubscribeProgress = subscribeWatchProgress(profile.id, loadProgress);
       } catch (e) {}
     }
 
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      unsubscribeProgress?.();
+    };
+  }, [allMovies]);
 
   useEffect(() => {
     const filtered = allMovies.filter(m => {

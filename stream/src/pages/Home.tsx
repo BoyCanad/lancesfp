@@ -5,7 +5,7 @@ import CollectionShowcase from '../components/CollectionShowcase';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Movie } from '../data/movies';
-import { getWatchProgress, getRecentlyWatched, getProfiles } from '../services/profileService';
+import { getWatchProgress, getRecentlyWatched, getProfiles, subscribeWatchProgress } from '../services/profileService';
 import { fetchAllMovies, fetchHomeRows, type ResolvedHomeRow } from '../services/movieService';
 import { allMovies as staticAllMovies } from '../data/movies';
 import type { Profile } from '../services/profileService';
@@ -30,18 +30,14 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    getProfiles().then(async (profiles) => {
-      let activeP = profiles[0];
-      const stored = localStorage.getItem('activeProfile');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        activeP = profiles.find((p) => p.id === parsed.id) || profiles[0];
-      }
-      setActiveProfile(activeP);
+    let cancelled = false;
+    let unsubscribeProgress: (() => void) | null = null;
 
-      if (activeP) {
+    const loadProfileProgress = async (profileId: string) => {
+      try {
         // Fetch Continue Watching
-        const progress = await getWatchProgress(activeP.id);
+        const progress = await getWatchProgress(profileId);
+        if (cancelled) return;
         const watchedCW = progress
           .map((wp) => {
             const movie = allMovies.find((m) => m.id === wp.movie_id);
@@ -75,11 +71,37 @@ export default function Home() {
         setDynamicContinueWatching(watchedCW);
 
         // Check if El Bimbo Play has been watched
-        const history = await getRecentlyWatched(activeP.id);
+        const history = await getRecentlyWatched(profileId);
+        if (cancelled) return;
         const didWatch = history.some((h) => h.movie_id === 'ang-huling-el-bimbo-play');
         setHasWatchedElBimbo(didWatch);
+      } catch {
+        // Ignore transient network errors during background refresh
+      }
+    };
+
+    getProfiles().then((profiles) => {
+      if (cancelled) return;
+      let activeP = profiles[0];
+      const stored = localStorage.getItem('activeProfile');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        activeP = profiles.find((p) => p.id === parsed.id) || profiles[0];
+      }
+      setActiveProfile(activeP);
+
+      if (activeP) {
+        loadProfileProgress(activeP.id);
+        unsubscribeProgress = subscribeWatchProgress(activeP.id, () => {
+          loadProfileProgress(activeP.id);
+        });
       }
     });
+
+    return () => {
+      cancelled = true;
+      unsubscribeProgress?.();
+    };
   }, [allMovies]);
 
   // Handle My List updates

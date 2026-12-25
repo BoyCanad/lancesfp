@@ -171,6 +171,14 @@ export async function getWatchProgress(profileId: string): Promise<WatchProgress
   return data || [];
 }
 
+export const WATCH_PROGRESS_UPDATED_EVENT = 'watch_progress_updated';
+
+function emitWatchProgressUpdated(profileId: string, movieId: string) {
+  window.dispatchEvent(
+    new CustomEvent(WATCH_PROGRESS_UPDATED_EVENT, { detail: { profileId, movieId } })
+  );
+}
+
 export async function updateWatchProgress(
   profileId: string,
   movieId: string,
@@ -189,7 +197,9 @@ export async function updateWatchProgress(
     }, { onConflict: 'profile_id,movie_id' });
   
   if (error) throw error;
+  emitWatchProgressUpdated(profileId, movieId);
 }
+
 export async function deleteWatchProgress(profileId: string, movieId: string): Promise<void> {
   if (!navigator.onLine) return;
   const { error } = await supabase
@@ -199,6 +209,49 @@ export async function deleteWatchProgress(profileId: string, movieId: string): P
     .eq('movie_id', movieId);
   
   if (error) throw error;
+  emitWatchProgressUpdated(profileId, movieId);
+}
+
+/**
+ * Subscribe to live watch progress updates for a profile (same-tab events,
+ * tab/window focus, and Supabase Realtime across tabs/devices).
+ */
+export function subscribeWatchProgress(profileId: string, onChange: () => void): () => void {
+  const handleLocalEvent = (e: Event) => {
+    const custom = e as CustomEvent<{ profileId?: string }>;
+    if (!custom.detail?.profileId || custom.detail.profileId === profileId) {
+      onChange();
+    }
+  };
+
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') onChange();
+  };
+
+  window.addEventListener(WATCH_PROGRESS_UPDATED_EVENT, handleLocalEvent);
+  window.addEventListener('focus', onChange);
+  document.addEventListener('visibilitychange', handleVisibility);
+
+  const channel = supabase
+    .channel(`watch-progress-${profileId}-${Math.random().toString(36).slice(2, 8)}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'watch_progress',
+        filter: `profile_id=eq.${profileId}`,
+      },
+      () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    window.removeEventListener(WATCH_PROGRESS_UPDATED_EVENT, handleLocalEvent);
+    window.removeEventListener('focus', onChange);
+    document.removeEventListener('visibilitychange', handleVisibility);
+    supabase.removeChannel(channel);
+  };
 }
 
 export async function getRecentlyWatched(profileId: string): Promise<RecentlyWatched[]> {

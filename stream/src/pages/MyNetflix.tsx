@@ -22,7 +22,7 @@ import { supabase } from '../supabaseClient';
 import { allMovies as staticAllMovies, type Movie } from '../data/movies';
 import { fetchAllMovies } from '../services/movieService';
 import { getMyList } from '../services/listService';
-import { getProfiles, getWatchProgress, getRecentlyWatched, getLikedMovies } from '../services/profileService';
+import { getProfiles, getWatchProgress, getRecentlyWatched, getLikedMovies, subscribeWatchProgress } from '../services/profileService';
 import type { Profile } from '../services/profileService';
 import { MoreVertical } from 'lucide-react';
 import './MyNetflix.css';
@@ -141,17 +141,14 @@ export default function MyNetflix() {
 
     fetchProfileData();
 
-    // Auto-refresh when tab becomes visible
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') fetchProfileData();
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    
+    // Live updates for watch progress across same-tab, focus, and Supabase Realtime
+    const unsubscribeProgress = subscribeWatchProgress(activeProfile.id, fetchProfileData);
+
     // Listen for list updates
     window.addEventListener('mylist_updated', fetchProfileData);
 
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibility);
+      unsubscribeProgress();
       window.removeEventListener('mylist_updated', fetchProfileData);
     };
   }, [activeProfile?.id, allMovies]);
