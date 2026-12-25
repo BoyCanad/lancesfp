@@ -1,0 +1,1042 @@
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Plus,
+  Pencil,
+  Trash2,
+  Search,
+  Film,
+  Tv,
+  LayoutList,
+  ArrowUp,
+  ArrowDown,
+  X,
+  Save,
+  Loader2,
+  Download,
+  Eye,
+  EyeOff,
+  Check,
+} from 'lucide-react';
+import type { Movie } from '../data/movies';
+import {
+  fetchAllMovies,
+  upsertMovie,
+  deleteMovie,
+  fetchAllHomeRowsAdmin,
+  upsertHomeRow,
+  deleteHomeRow,
+  invalidateMovieCache,
+  invalidateHomeRowsCache,
+  type HomeRowConfig,
+  type HomeRowType,
+} from '../services/movieService';
+import './Admin.css';
+
+type AdminTab = 'titles' | 'rows';
+type TitleFilter = 'all' | 'movie' | 'show' | 'coming_soon';
+
+const emptyMovie = (): Movie => ({
+  id: '',
+  title: '',
+  thumbnail: '',
+  banner: '',
+  description: '',
+  rating: '9.0',
+  year: String(new Date().getFullYear()),
+  duration: '',
+  genre: [],
+  ageRating: 'PG-13',
+  isOriginal: true,
+  mediaType: 'movie',
+  videoUrl: '',
+  trailerUrl: '',
+  tallTrailerUrl: '',
+  trailerVttUrl: '',
+  logo: '',
+  mobileThumbnail: '',
+  mobileBanner: '',
+  detailBanner: '',
+  detailMobileBanner: '',
+  downloadUrl: '',
+  comingSoon: false,
+  releaseDate: '',
+  releaseTime: '',
+  skipIntroStart: undefined,
+  skipIntroEnd: undefined,
+  endCreditsTime: undefined,
+});
+
+const emptyRow = (nextOrder: number): HomeRowConfig => ({
+  id: '',
+  sort_order: nextOrder,
+  row_type: 'standard',
+  title: '',
+  movie_ids: [],
+  enabled: true,
+  subtitle: '',
+  background_url: '',
+  mobile_bg_url: '',
+  logo_url: '',
+  see_all_path: '',
+});
+
+const slugify = (val: string) =>
+  val
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+export default function Admin() {
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<AdminTab>('titles');
+
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [rows, setRows] = useState<HomeRowConfig[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [titleFilter, setTitleFilter] = useState<TitleFilter>('all');
+
+  // Movie editor modal
+  const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
+  const [isNewMovie, setIsNewMovie] = useState(false);
+  const [genreInput, setGenreInput] = useState('');
+  const [savingMovie, setSavingMovie] = useState(false);
+
+  // Row editor modal
+  const [editingRow, setEditingRow] = useState<HomeRowConfig | null>(null);
+  const [rowMovieSearch, setRowMovieSearch] = useState('');
+  const [savingRow, setSavingRow] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 2800);
+  };
+
+  const loadData = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      invalidateMovieCache();
+      invalidateHomeRowsCache();
+      const [m, r] = await Promise.all([
+        fetchAllMovies(),
+        fetchAllHomeRowsAdmin().catch((err) => {
+          console.warn('[Admin] Could not load home_rows:', err);
+          return [] as HomeRowConfig[];
+        }),
+      ]);
+      setMovies(m);
+      setRows(r);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to load data from Supabase.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const filteredMovies = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return movies.filter((m) => {
+      if (titleFilter === 'movie' && m.mediaType === 'show') return false;
+      if (titleFilter === 'show' && m.mediaType !== 'show') return false;
+      if (titleFilter === 'coming_soon' && !m.comingSoon) return false;
+      if (!q) return true;
+      return (
+        m.title.toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q) ||
+        (m.genre || []).some((g) => g.toLowerCase().includes(q))
+      );
+    });
+  }, [movies, searchQuery, titleFilter]);
+
+  const movieById = useMemo(
+    () => Object.fromEntries(movies.map((m) => [m.id, m])),
+    [movies]
+  );
+
+  // ── Movie handlers ────────────────────────────────────────────────────────
+  const openNewMovie = () => {
+    const draft = emptyMovie();
+    setIsNewMovie(true);
+    setEditingMovie(draft);
+    setGenreInput('');
+  };
+
+  const openEditMovie = (movie: Movie) => {
+    setIsNewMovie(false);
+    setEditingMovie({ ...movie });
+    setGenreInput((movie.genre || []).join(', '));
+  };
+
+  const handleSaveMovie = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMovie) return;
+    const finalId = editingMovie.id.trim() || slugify(editingMovie.title);
+    if (!finalId || !editingMovie.title.trim()) {
+      alert('Please enter at least a Title and ID (slug).');
+      return;
+    }
+
+    setSavingMovie(true);
+    try {
+      const genres = genreInput
+        .split(',')
+        .map((g) => g.trim())
+        .filter(Boolean);
+
+      const payload: Movie = {
+        ...editingMovie,
+        id: finalId,
+        title: editingMovie.title.trim(),
+        genre: genres,
+      };
+
+      await upsertMovie(payload);
+      setEditingMovie(null);
+      await loadData();
+      showToast(isNewMovie ? `Added "${payload.title}"` : `Saved "${payload.title}"`);
+    } catch (err: any) {
+      alert(`Save failed: ${err?.message || JSON.stringify(err)}`);
+    } finally {
+      setSavingMovie(false);
+    }
+  };
+
+  const handleDeleteMovie = async (movie: Movie) => {
+    if (!window.confirm(`Delete "${movie.title}" (${movie.id})?\nThis cannot be undone.`)) return;
+    try {
+      await deleteMovie(movie.id);
+      await loadData();
+      showToast(`Deleted "${movie.title}"`);
+    } catch (err: any) {
+      alert(`Delete failed: ${err?.message || JSON.stringify(err)}`);
+    }
+  };
+
+  // ── Row handlers ──────────────────────────────────────────────────────────
+  const openNewRow = () => {
+    const maxOrder = rows.reduce((acc, r) => Math.max(acc, r.sort_order), 0);
+    setEditingRow(emptyRow(maxOrder + 10));
+    setRowMovieSearch('');
+  };
+
+  const openEditRow = (row: HomeRowConfig) => {
+    setEditingRow({
+      ...row,
+      movie_ids: [...(row.movie_ids || [])],
+    });
+    setRowMovieSearch('');
+  };
+
+  const handleSaveRow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRow || !editingRow.title.trim()) {
+      alert('Please enter a row title.');
+      return;
+    }
+    setSavingRow(true);
+    try {
+      await upsertHomeRow(editingRow);
+      setEditingRow(null);
+      await loadData();
+      showToast(editingRow.id ? `Updated row "${editingRow.title}"` : `Created row "${editingRow.title}"`);
+    } catch (err: any) {
+      alert(`Save row failed: ${err?.message || JSON.stringify(err)}`);
+    } finally {
+      setSavingRow(false);
+    }
+  };
+
+  const handleToggleRowEnabled = async (row: HomeRowConfig) => {
+    try {
+      await upsertHomeRow({ ...row, enabled: !row.enabled });
+      await loadData();
+      showToast(`${row.title} ${!row.enabled ? 'enabled' : 'hidden'}`);
+    } catch (err: any) {
+      alert(`Update failed: ${err?.message || JSON.stringify(err)}`);
+    }
+  };
+
+  const handleMoveRow = async (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= rows.length) return;
+    const current = rows[index];
+    const target = rows[targetIndex];
+    try {
+      const orderA = current.sort_order;
+      const orderB = target.sort_order === orderA ? orderA + direction * 10 : target.sort_order;
+      await Promise.all([
+        upsertHomeRow({ ...current, sort_order: orderB }),
+        upsertHomeRow({ ...target, sort_order: orderA }),
+      ]);
+      await loadData();
+    } catch (err: any) {
+      alert(`Reorder failed: ${err?.message || JSON.stringify(err)}`);
+    }
+  };
+
+  const handleDeleteRow = async (row: HomeRowConfig) => {
+    if (!window.confirm(`Delete row "${row.title}"?`)) return;
+    try {
+      await deleteHomeRow(row.id);
+      await loadData();
+      showToast(`Deleted row "${row.title}"`);
+    } catch (err: any) {
+      alert(`Delete failed: ${err?.message || JSON.stringify(err)}`);
+    }
+  };
+
+  const addMovieToRow = (movieId: string) => {
+    if (!editingRow) return;
+    if (editingRow.movie_ids.includes(movieId)) return;
+    setEditingRow({
+      ...editingRow,
+      movie_ids: [...editingRow.movie_ids, movieId],
+    });
+  };
+
+  const removeMovieFromRow = (movieId: string) => {
+    if (!editingRow) return;
+    setEditingRow({
+      ...editingRow,
+      movie_ids: editingRow.movie_ids.filter((id) => id !== movieId),
+    });
+  };
+
+  const moveRowMovie = (idx: number, dir: -1 | 1) => {
+    if (!editingRow) return;
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= editingRow.movie_ids.length) return;
+    const copy = [...editingRow.movie_ids];
+    [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
+    setEditingRow({ ...editingRow, movie_ids: copy });
+  };
+
+  const availableRowMovies = useMemo(() => {
+    if (!editingRow) return [];
+    const q = rowMovieSearch.trim().toLowerCase();
+    return movies.filter((m) => {
+      if (editingRow.movie_ids.includes(m.id)) return false;
+      if (!q) return true;
+      return m.title.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+    });
+  }, [movies, editingRow, rowMovieSearch]);
+
+  const parseOptionalNum = (val: string): number | undefined => {
+    if (val.trim() === '') return undefined;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  return (
+    <div className="admin-page">
+      {/* Top Bar */}
+      <header className="admin-header">
+        <div className="admin-header__left">
+          <button className="admin-icon-btn" onClick={() => navigate('/browse')} title="Back to Home">
+            <ArrowLeft size={20} />
+          </button>
+          <div>
+            <h1 className="admin-header__title">Content Studio</h1>
+            <p className="admin-header__subtitle">
+              Manage titles, movies, shows, and Home page rows
+            </p>
+          </div>
+        </div>
+
+        <div className="admin-header__actions">
+          <button className="admin-btn admin-btn--ghost" onClick={() => navigate('/admin/import')}>
+            <Download size={16} />
+            <span>TMDB Import</span>
+          </button>
+          {activeTab === 'titles' ? (
+            <button className="admin-btn admin-btn--primary" onClick={openNewMovie}>
+              <Plus size={16} />
+              <span>Add Title</span>
+            </button>
+          ) : (
+            <button className="admin-btn admin-btn--primary" onClick={openNewRow}>
+              <Plus size={16} />
+              <span>Add Row</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Tabs */}
+      <div className="admin-tabs">
+        <button
+          className={`admin-tab ${activeTab === 'titles' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('titles')}
+        >
+          <Film size={16} />
+          <span>Titles ({movies.length})</span>
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'rows' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('rows')}
+        >
+          <LayoutList size={16} />
+          <span>Home Rows ({rows.length})</span>
+        </button>
+      </div>
+
+      {errorMsg && <div className="admin-banner admin-banner--error">{errorMsg}</div>}
+
+      {loading ? (
+        <div className="admin-loading">
+          <Loader2 className="admin-spin" size={28} />
+          <span>Loading content…</span>
+        </div>
+      ) : activeTab === 'titles' ? (
+        <>
+          {/* Toolbar */}
+          <div className="admin-toolbar">
+            <div className="admin-search">
+              <Search size={18} />
+              <input
+                type="text"
+                placeholder="Search by title, slug ID, or genre…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button className="admin-search__clear" onClick={() => setSearchQuery('')}>
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+
+            <div className="admin-filters">
+              {([
+                ['all', 'All'],
+                ['movie', 'Movies'],
+                ['show', 'Shows'],
+                ['coming_soon', 'Coming Soon'],
+              ] as [TitleFilter, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`admin-pill ${titleFilter === key ? 'is-active' : ''}`}
+                  onClick={() => setTitleFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Titles Grid */}
+          <div className="admin-grid">
+            {filteredMovies.map((m) => (
+              <div key={m.id} className="admin-card">
+                <div className="admin-card__thumb">
+                  {(m.cardBanner || m.banner || m.thumbnail) ? (
+                    <img src={m.cardBanner || m.banner || m.thumbnail} alt={m.title} loading="lazy" />
+                  ) : (
+                    <div className="admin-card__placeholder">No Image</div>
+                  )}
+                  <span className="admin-card__type">
+                    {m.mediaType === 'show' ? <Tv size={12} /> : <Film size={12} />}
+                    {m.mediaType === 'show' ? 'Show' : 'Movie'}
+                  </span>
+                  {m.comingSoon && <span className="admin-card__soon">Coming Soon</span>}
+                </div>
+
+                <div className="admin-card__body">
+                  <div className="admin-card__title">{m.title}</div>
+                  <div className="admin-card__slug">{m.id}</div>
+                  <div className="admin-card__meta">
+                    {[m.year, m.duration, m.ageRating].filter(Boolean).join(' • ')}
+                  </div>
+                  <div className="admin-card__actions">
+                    <button className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => openEditMovie(m)}>
+                      <Pencil size={14} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      className="admin-btn admin-btn--sm admin-btn--danger"
+                      onClick={() => handleDeleteMovie(m)}
+                      title="Delete title"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {filteredMovies.length === 0 && (
+              <div className="admin-empty">No titles match your search.</div>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="admin-rows-list">
+          {rows.length === 0 && (
+            <div className="admin-empty">
+              No rows found in <code>home_rows</code>. Click <strong>Add Row</strong> to create one.
+            </div>
+          )}
+          {rows.map((row, idx) => (
+            <div key={row.id} className={`admin-row-card ${!row.enabled ? 'is-disabled' : ''}`}>
+              <div className="admin-row-card__order">
+                <button
+                  className="admin-icon-btn admin-icon-btn--sm"
+                  disabled={idx === 0}
+                  onClick={() => handleMoveRow(idx, -1)}
+                  title="Move up"
+                >
+                  <ArrowUp size={15} />
+                </button>
+                <span>{row.sort_order}</span>
+                <button
+                  className="admin-icon-btn admin-icon-btn--sm"
+                  disabled={idx === rows.length - 1}
+                  onClick={() => handleMoveRow(idx, 1)}
+                  title="Move down"
+                >
+                  <ArrowDown size={15} />
+                </button>
+              </div>
+
+              <div className="admin-row-card__info">
+                <div className="admin-row-card__title-line">
+                  <h3>{row.title}</h3>
+                  <span className="admin-row-badge">{row.row_type}</span>
+                  {!row.enabled && <span className="admin-row-badge is-muted">Hidden</span>}
+                </div>
+                <p className="admin-row-card__count">
+                  {row.movie_ids?.length || 0} title{(row.movie_ids?.length || 0) === 1 ? '' : 's'}
+                  {row.movie_ids?.length > 0 && (
+                    <span className="admin-row-card__preview">
+                      {' '}— {row.movie_ids.slice(0, 4).map((id) => movieById[id]?.title || id).join(', ')}
+                      {row.movie_ids.length > 4 ? '…' : ''}
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="admin-row-card__actions">
+                <button
+                  className="admin-icon-btn"
+                  onClick={() => handleToggleRowEnabled(row)}
+                  title={row.enabled ? 'Hide row' : 'Show row'}
+                >
+                  {row.enabled ? <Eye size={16} /> : <EyeOff size={16} />}
+                </button>
+                <button className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => openEditRow(row)}>
+                  <Pencil size={14} />
+                  <span>Edit</span>
+                </button>
+                <button className="admin-btn admin-btn--sm admin-btn--danger" onClick={() => handleDeleteRow(row)}>
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Title Editor Modal ── */}
+      {editingMovie && (
+        <div className="admin-modal-overlay" onClick={() => setEditingMovie(null)}>
+          <form
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveMovie}
+          >
+            <div className="admin-modal__header">
+              <h2>{isNewMovie ? 'Add New Title' : `Edit: ${editingMovie.title}`}</h2>
+              <button type="button" className="admin-icon-btn" onClick={() => setEditingMovie(null)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="admin-modal__body">
+              <div className="admin-form-grid">
+                <label className="admin-field">
+                  <span>Title *</span>
+                  <input
+                    required
+                    value={editingMovie.title}
+                    onChange={(e) => {
+                      const title = e.target.value;
+                      setEditingMovie({
+                        ...editingMovie,
+                        title,
+                        ...(isNewMovie && !editingMovie.id ? { id: slugify(title) } : {}),
+                      });
+                    }}
+                    placeholder="e.g. Ang Huling El Bimbo"
+                  />
+                </label>
+
+                <label className="admin-field">
+                  <span>ID / Slug *</span>
+                  <input
+                    required
+                    value={editingMovie.id}
+                    disabled={!isNewMovie}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, id: slugify(e.target.value) })}
+                    placeholder="ang-huling-el-bimbo"
+                  />
+                </label>
+
+                <label className="admin-field">
+                  <span>Type</span>
+                  <select
+                    value={editingMovie.mediaType || 'movie'}
+                    onChange={(e) =>
+                      setEditingMovie({ ...editingMovie, mediaType: e.target.value as 'movie' | 'show' })
+                    }
+                  >
+                    <option value="movie">Movie</option>
+                    <option value="show">Show</option>
+                  </select>
+                </label>
+
+                <label className="admin-field">
+                  <span>Year</span>
+                  <input
+                    value={editingMovie.year}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, year: e.target.value })}
+                    placeholder="2026"
+                  />
+                </label>
+
+                <label className="admin-field">
+                  <span>Duration</span>
+                  <input
+                    value={editingMovie.duration}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, duration: e.target.value })}
+                    placeholder="1h 45m"
+                  />
+                </label>
+
+                <label className="admin-field">
+                  <span>Age Rating</span>
+                  <input
+                    value={editingMovie.ageRating}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, ageRating: e.target.value })}
+                    placeholder="PG-13"
+                  />
+                </label>
+
+                <label className="admin-field">
+                  <span>Rating</span>
+                  <input
+                    value={editingMovie.rating}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, rating: e.target.value })}
+                    placeholder="9.5"
+                  />
+                </label>
+
+                <label className="admin-field">
+                  <span>Genres (comma-separated)</span>
+                  <input
+                    value={genreInput}
+                    onChange={(e) => setGenreInput(e.target.value)}
+                    placeholder="Musical, Drama, Nostalgia"
+                  />
+                </label>
+              </div>
+
+              <label className="admin-field">
+                <span>Description</span>
+                <textarea
+                  rows={3}
+                  value={editingMovie.description}
+                  onChange={(e) => setEditingMovie({ ...editingMovie, description: e.target.value })}
+                  placeholder="Write a compelling synopsis…"
+                />
+              </label>
+
+              <h3 className="admin-section-label">Media & Streams</h3>
+              <div className="admin-form-grid">
+                <label className="admin-field">
+                  <span>Video URL (.m3u8 / .mp4)</span>
+                  <input
+                    value={editingMovie.videoUrl || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, videoUrl: e.target.value })}
+                    placeholder="https://.../index.m3u8"
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Trailer URL</span>
+                  <input
+                    value={editingMovie.trailerUrl || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, trailerUrl: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Vertical Clip / Tall Trailer URL</span>
+                  <input
+                    value={editingMovie.tallTrailerUrl || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, tallTrailerUrl: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Trailer VTT URL</span>
+                  <input
+                    value={editingMovie.trailerVttUrl || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, trailerVttUrl: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Thumbnail URL</span>
+                  <input
+                    value={editingMovie.thumbnail || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, thumbnail: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Banner URL</span>
+                  <input
+                    value={editingMovie.banner || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, banner: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Detail Banner URL</span>
+                  <input
+                    value={editingMovie.detailBanner || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, detailBanner: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Detail Mobile Banner URL</span>
+                  <input
+                    value={editingMovie.detailMobileBanner || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, detailMobileBanner: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Mobile Thumbnail URL</span>
+                  <input
+                    value={editingMovie.mobileThumbnail || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, mobileThumbnail: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Mobile Banner URL</span>
+                  <input
+                    value={editingMovie.mobileBanner || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, mobileBanner: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Logo URL</span>
+                  <input
+                    value={editingMovie.logo || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, logo: e.target.value })}
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Download URL</span>
+                  <input
+                    value={editingMovie.downloadUrl || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, downloadUrl: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <h3 className="admin-section-label">Flags & Skip Timestamps (seconds)</h3>
+              <div className="admin-checkbox-row">
+                <label className="admin-check">
+                  <input
+                    type="checkbox"
+                    checked={!!editingMovie.isOriginal}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, isOriginal: e.target.checked })}
+                  />
+                  <span>LSFPlus Original</span>
+                </label>
+                <label className="admin-check">
+                  <input
+                    type="checkbox"
+                    checked={!!editingMovie.comingSoon}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, comingSoon: e.target.checked })}
+                  />
+                  <span>Coming Soon</span>
+                </label>
+              </div>
+
+              <div className="admin-form-grid">
+                {editingMovie.comingSoon && (
+                  <>
+                    <label className="admin-field">
+                      <span>Release Date</span>
+                      <input
+                        type="date"
+                        value={editingMovie.releaseDate || ''}
+                        onChange={(e) => setEditingMovie({ ...editingMovie, releaseDate: e.target.value })}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Release Time</span>
+                      <input
+                        type="time"
+                        value={editingMovie.releaseTime || ''}
+                        onChange={(e) => setEditingMovie({ ...editingMovie, releaseTime: e.target.value })}
+                      />
+                    </label>
+                  </>
+                )}
+                <label className="admin-field">
+                  <span>Skip Intro Start (s)</span>
+                  <input
+                    type="number"
+                    value={editingMovie.skipIntroStart ?? ''}
+                    onChange={(e) =>
+                      setEditingMovie({ ...editingMovie, skipIntroStart: parseOptionalNum(e.target.value) })
+                    }
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Skip Intro End (s)</span>
+                  <input
+                    type="number"
+                    value={editingMovie.skipIntroEnd ?? ''}
+                    onChange={(e) =>
+                      setEditingMovie({ ...editingMovie, skipIntroEnd: parseOptionalNum(e.target.value) })
+                    }
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>End Credits Time (s)</span>
+                  <input
+                    type="number"
+                    value={editingMovie.endCreditsTime ?? ''}
+                    onChange={(e) =>
+                      setEditingMovie({ ...editingMovie, endCreditsTime: parseOptionalNum(e.target.value) })
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="admin-modal__footer">
+              <button type="button" className="admin-btn admin-btn--ghost" onClick={() => setEditingMovie(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="admin-btn admin-btn--primary" disabled={savingMovie}>
+                {savingMovie ? <Loader2 className="admin-spin" size={16} /> : <Save size={16} />}
+                <span>{savingMovie ? 'Saving…' : 'Save Title'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ── Home Row Editor Modal ── */}
+      {editingRow && (
+        <div className="admin-modal-overlay" onClick={() => setEditingRow(null)}>
+          <form
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveRow}
+          >
+            <div className="admin-modal__header">
+              <h2>{editingRow.id ? `Edit Row: ${editingRow.title}` : 'Add Home Row'}</h2>
+              <button type="button" className="admin-icon-btn" onClick={() => setEditingRow(null)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="admin-modal__body">
+              <div className="admin-form-grid">
+                <label className="admin-field">
+                  <span>Row Title *</span>
+                  <input
+                    required
+                    value={editingRow.title}
+                    onChange={(e) => setEditingRow({ ...editingRow, title: e.target.value })}
+                    placeholder="e.g. Trending Now"
+                  />
+                </label>
+
+                <label className="admin-field">
+                  <span>Row Type</span>
+                  <select
+                    value={editingRow.row_type}
+                    onChange={(e) => setEditingRow({ ...editingRow, row_type: e.target.value as HomeRowType })}
+                  >
+                    <option value="standard">Standard Row</option>
+                    <option value="top10">Top 10</option>
+                    <option value="collection">Collection Showcase</option>
+                    <option value="live">Live Stream</option>
+                  </select>
+                </label>
+
+                <label className="admin-field">
+                  <span>Sort Order</span>
+                  <input
+                    type="number"
+                    value={editingRow.sort_order}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, sort_order: parseInt(e.target.value, 10) || 0 })
+                    }
+                  />
+                </label>
+
+                <label className="admin-check admin-check--inline">
+                  <input
+                    type="checkbox"
+                    checked={editingRow.enabled}
+                    onChange={(e) => setEditingRow({ ...editingRow, enabled: e.target.checked })}
+                  />
+                  <span>Visible on Home page</span>
+                </label>
+              </div>
+
+              {editingRow.row_type === 'collection' && (
+                <>
+                  <h3 className="admin-section-label">Collection Showcase Options</h3>
+                  <div className="admin-form-grid">
+                    <label className="admin-field">
+                      <span>Subtitle</span>
+                      <input
+                        value={editingRow.subtitle || ''}
+                        onChange={(e) => setEditingRow({ ...editingRow, subtitle: e.target.value })}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>See All Path</span>
+                      <input
+                        value={editingRow.see_all_path || ''}
+                        onChange={(e) => setEditingRow({ ...editingRow, see_all_path: e.target.value })}
+                        placeholder="/collections/el-bimbo"
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Desktop Background URL</span>
+                      <input
+                        value={editingRow.background_url || ''}
+                        onChange={(e) => setEditingRow({ ...editingRow, background_url: e.target.value })}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Mobile Background URL</span>
+                      <input
+                        value={editingRow.mobile_bg_url || ''}
+                        onChange={(e) => setEditingRow({ ...editingRow, mobile_bg_url: e.target.value })}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Logo URL</span>
+                      <input
+                        value={editingRow.logo_url || ''}
+                        onChange={(e) => setEditingRow({ ...editingRow, logo_url: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                </>
+              )}
+
+              <h3 className="admin-section-label">
+                Titles in this Row ({editingRow.movie_ids.length})
+              </h3>
+              <div className="admin-row-picker">
+                <div className="admin-row-picker__col">
+                  <div className="admin-row-picker__label">Selected Order</div>
+                  <div className="admin-row-picker__list">
+                    {editingRow.movie_ids.length === 0 && (
+                      <div className="admin-row-picker__empty">No titles added yet.</div>
+                    )}
+                    {editingRow.movie_ids.map((mid, idx) => {
+                      const m = movieById[mid];
+                      return (
+                        <div key={mid} className="admin-picker-item">
+                          <span className="admin-picker-item__num">{idx + 1}</span>
+                          <span className="admin-picker-item__title">{m?.title || mid}</span>
+                          <div className="admin-picker-item__btns">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveRowMovie(idx, -1)}
+                              title="Move up"
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === editingRow.movie_ids.length - 1}
+                              onClick={() => moveRowMovie(idx, 1)}
+                              title="Move down"
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="danger"
+                              onClick={() => removeMovieFromRow(mid)}
+                              title="Remove"
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="admin-row-picker__col">
+                  <div className="admin-row-picker__label">Add Titles</div>
+                  <input
+                    className="admin-picker-search"
+                    placeholder="Filter titles…"
+                    value={rowMovieSearch}
+                    onChange={(e) => setRowMovieSearch(e.target.value)}
+                  />
+                  <div className="admin-row-picker__list">
+                    {availableRowMovies.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className="admin-picker-item is-addable"
+                        onClick={() => addMovieToRow(m.id)}
+                      >
+                        <Plus size={14} />
+                        <span className="admin-picker-item__title">{m.title}</span>
+                      </button>
+                    ))}
+                    {availableRowMovies.length === 0 && (
+                      <div className="admin-row-picker__empty">No more matching titles.</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="admin-modal__footer">
+              <button type="button" className="admin-btn admin-btn--ghost" onClick={() => setEditingRow(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="admin-btn admin-btn--primary" disabled={savingRow}>
+                {savingRow ? <Loader2 className="admin-spin" size={16} /> : <Save size={16} />}
+                <span>{savingRow ? 'Saving…' : 'Save Row'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {toast && (
+        <div className="admin-toast">
+          <Check size={16} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

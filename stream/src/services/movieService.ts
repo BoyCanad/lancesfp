@@ -393,13 +393,16 @@ export async function upsertMovie(movie: Movie) {
         genre: movie.genre,
         ageRating: movie.ageRating,
         mediaType: movie.mediaType,
-        mobileThumbnail: movie.mobileThumbnail,
-        mobileBanner: movie.mobileBanner,
-        detailBanner: movie.detailBanner,
-        detailMobileBanner: movie.detailMobileBanner,
+        mobileThumbnail: movie.mobileThumbnail ?? null,
+        mobileBanner: movie.mobileBanner ?? null,
+        detailBanner: movie.detailBanner ?? null,
+        detailMobileBanner: movie.detailMobileBanner ?? null,
         isOriginal: movie.isOriginal ?? false,
         trailerUrl: movie.trailerUrl ?? null,
+        tallTrailerUrl: movie.tallTrailerUrl ?? null,
+        trailerVttUrl: movie.trailerVttUrl ?? null,
         videoUrl: movie.videoUrl ?? null,
+        downloadUrl: movie.downloadUrl ?? null,
         logo: movie.logo ?? null,
         comingSoon: movie.comingSoon ?? false,
         release_date: movie.releaseDate ?? null,
@@ -423,4 +426,67 @@ export async function upsertMovie(movie: Movie) {
     console.error('[movieService] Failed to upsert movie:', err);
     throw err;
   }
+}
+
+// ─── Mutate: Delete a movie ──────────────────────────────────────────────────
+export async function deleteMovie(id: string) {
+  const { error } = await supabase.from('movies').delete().eq('id', id);
+  if (error) throw error;
+  invalidateMovieCache();
+  invalidateHomeRowsCache();
+}
+
+// ─── Admin: Home Rows CRUD ───────────────────────────────────────────────────
+export async function fetchAllHomeRowsAdmin(): Promise<HomeRowConfig[]> {
+  const { data, error } = await supabase
+    .from('home_rows')
+    .select('*')
+    .order('sort_order', { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []) as HomeRowConfig[];
+}
+
+export async function upsertHomeRow(
+  row: Partial<HomeRowConfig> & { title: string; row_type: HomeRowType }
+): Promise<HomeRowConfig> {
+  const payload: Record<string, unknown> = {
+    sort_order: Number.isFinite(row.sort_order) ? row.sort_order : 0,
+    row_type: row.row_type,
+    title: row.title,
+    movie_ids: row.movie_ids ?? [],
+    enabled: row.enabled ?? true,
+    subtitle: row.subtitle ?? null,
+    background_url: row.background_url ?? null,
+    mobile_bg_url: row.mobile_bg_url ?? null,
+    logo_url: row.logo_url ?? null,
+    see_all_path: row.see_all_path ?? null,
+  };
+
+  if (row.id) {
+    const { data, error } = await supabase
+      .from('home_rows')
+      .update(payload)
+      .eq('id', row.id)
+      .select()
+      .single();
+    if (error) throw error;
+    invalidateHomeRowsCache();
+    return data as HomeRowConfig;
+  }
+
+  const { data, error } = await supabase
+    .from('home_rows')
+    .insert(payload)
+    .select()
+    .single();
+  if (error) throw error;
+  invalidateHomeRowsCache();
+  return data as HomeRowConfig;
+}
+
+export async function deleteHomeRow(id: string) {
+  const { error } = await supabase.from('home_rows').delete().eq('id', id);
+  if (error) throw error;
+  invalidateHomeRowsCache();
 }

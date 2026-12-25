@@ -40,6 +40,7 @@ import Introduction from './pages/Introduction';
 import LanguageSettings from './pages/LanguageSettings';
 import ChangePlan from './pages/ChangePlan';
 import SignUp from './pages/SignUp';
+import Admin from './pages/Admin';
 import AdminImport from './pages/AdminImport';
 import WindowsXP from './pages/WindowsXP';
 import Activate from './pages/Activate';
@@ -80,10 +81,11 @@ function App() {
   const isMyNetflix = pathname === '/my-lsfplus';
   const isDownloads = pathname === '/downloads';
   const isActivate = pathname === '/activate';
+  const isAdmin = pathname.startsWith('/admin');
   const reservedRoots = [
     '/login', '/introduction', '/browse', '/my-list', '/search', '/clips', '/music', '/live',
     '/account', '/my-lsfplus', '/downloads', '/forgot-password', '/change-plan', '/signup', '/games',
-    '/CreateProfile', '/activate'
+    '/CreateProfile', '/activate', '/admin'
   ];
   
   const isDynamicDetailPage = pathname.split('/').length === 2 && !reservedRoots.includes(pathname);
@@ -107,7 +109,7 @@ function App() {
   ].includes(pathname) || isDynamicDetailPage;
 
   const isGenrePage = pathname.startsWith('/genre');
-  const showNavAndFooter = (!isVideoPlayer && !isProfilePicker && !isXP && !isManageProfile && !isAuth && !isForgotPassword && !isAccount && !isDetailPage && !isActivate) || isMyNetflix || isGenrePage || isDownloads;
+  const showNavAndFooter = (!isVideoPlayer && !isProfilePicker && !isXP && !isManageProfile && !isAuth && !isForgotPassword && !isAccount && !isDetailPage && !isActivate && !isAdmin) || isMyNetflix || isGenrePage || isDownloads;
 
   // ── Auth effect ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -257,6 +259,8 @@ function App() {
       '/forgot-password': 'Reset Password',
       '/change-plan': 'Change Plan',
       '/CreateProfile': 'Create Profile',
+      '/admin': 'Content Studio',
+      '/admin/import': 'TMDB Import',
       '/activate': 'Activate Device',
       '/xp': 'Windows XP Professional',
       '/collections/el-bimbo': 'El Bimbo Collection',
@@ -378,6 +382,7 @@ function App() {
                 : <Navigate to="/login" replace />
             } />
             <Route path="/LanguageSettings/:id" element={session ? <LanguageSettings /> : <Navigate to="/login" replace />} />
+            <Route path="/admin" element={session ? <Admin /> : <Navigate to="/login" replace />} />
             <Route path="/admin/import" element={session ? <AdminImport /> : <Navigate to="/login" replace />} />
             <Route path="/xp" element={session ? <WindowsXP /> : <Navigate to="/login" replace />} />
             <Route path="/:id" element={<MovieDetail />} />
