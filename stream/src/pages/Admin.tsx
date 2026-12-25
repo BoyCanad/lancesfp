@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
   Check,
+  ExternalLink,
 } from 'lucide-react';
 import type { Movie } from '../data/movies';
 import {
@@ -107,6 +108,7 @@ export default function Admin() {
   const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
   const [isNewMovie, setIsNewMovie] = useState(false);
   const [genreInput, setGenreInput] = useState('');
+  const [warningsInput, setWarningsInput] = useState('');
   const [savingMovie, setSavingMovie] = useState(false);
 
   // Row editor modal
@@ -171,12 +173,14 @@ export default function Admin() {
     setIsNewMovie(true);
     setEditingMovie(draft);
     setGenreInput('');
+    setWarningsInput('');
   };
 
   const openEditMovie = (movie: Movie) => {
     setIsNewMovie(false);
     setEditingMovie({ ...movie });
     setGenreInput((movie.genre || []).join(', '));
+    setWarningsInput((movie.contentWarnings || []).join(', '));
   };
 
   const handleSaveMovie = async (e: React.FormEvent) => {
@@ -194,18 +198,27 @@ export default function Admin() {
         .split(',')
         .map((g) => g.trim())
         .filter(Boolean);
+      const contentWarnings = warningsInput
+        .split(',')
+        .map((w) => w.trim())
+        .filter(Boolean);
 
       const payload: Movie = {
         ...editingMovie,
         id: finalId,
         title: editingMovie.title.trim(),
         genre: genres,
+        contentWarnings: contentWarnings.length > 0 ? contentWarnings : undefined,
       };
 
       await upsertMovie(payload);
       setEditingMovie(null);
       await loadData();
-      showToast(isNewMovie ? `Added "${payload.title}"` : `Saved "${payload.title}"`);
+      showToast(
+        isNewMovie
+          ? `Added "${payload.title}" — details page live at /${payload.id}`
+          : `Saved "${payload.title}"`
+      );
     } catch (err: any) {
       alert(`Save failed: ${err?.message || JSON.stringify(err)}`);
     } finally {
@@ -465,6 +478,13 @@ export default function Admin() {
                       <span>Edit</span>
                     </button>
                     <button
+                      className="admin-btn admin-btn--sm admin-btn--ghost"
+                      onClick={() => navigate(`/${m.id}`)}
+                      title={`Open details page /${m.id}`}
+                    >
+                      <ExternalLink size={14} />
+                    </button>
+                    <button
                       className="admin-btn admin-btn--sm admin-btn--danger"
                       onClick={() => handleDeleteMovie(m)}
                       title="Delete title"
@@ -661,6 +681,55 @@ export default function Admin() {
                 />
               </label>
 
+              <h3 className="admin-section-label">
+                Details Page ({editingMovie.id ? `/${editingMovie.id}` : '/your-slug'})
+              </h3>
+              <div
+                className="admin-detail-preview"
+                style={{
+                  backgroundImage: (editingMovie.detailBanner || editingMovie.banner || editingMovie.thumbnail)
+                    ? `url(${editingMovie.detailBanner || editingMovie.banner || editingMovie.thumbnail})`
+                    : undefined,
+                }}
+              >
+                <div className="admin-detail-preview__scrim" />
+                <div className="admin-detail-preview__content">
+                  {editingMovie.logo ? (
+                    <img src={editingMovie.logo} alt={editingMovie.title} className="admin-detail-preview__logo" />
+                  ) : (
+                    <div className="admin-detail-preview__title">{editingMovie.title || 'Title Preview'}</div>
+                  )}
+                  <div className="admin-detail-preview__meta">
+                    <span>{editingMovie.year || 'Year'}</span>
+                    <span>{editingMovie.ageRating || 'PG'}</span>
+                    {editingMovie.duration && <span>{editingMovie.duration}</span>}
+                    {editingMovie.quality && <span>{editingMovie.quality}</span>}
+                  </div>
+                  <p className="admin-detail-preview__desc">
+                    {editingMovie.description || 'Your description will appear here on the details page.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="admin-form-grid">
+                <label className="admin-field">
+                  <span>Quality Badge</span>
+                  <input
+                    value={editingMovie.quality || ''}
+                    onChange={(e) => setEditingMovie({ ...editingMovie, quality: e.target.value })}
+                    placeholder="HD or 4K"
+                  />
+                </label>
+                <label className="admin-field">
+                  <span>Content Warnings (comma-separated)</span>
+                  <input
+                    value={warningsInput}
+                    onChange={(e) => setWarningsInput(e.target.value)}
+                    placeholder="mature themes, language"
+                  />
+                </label>
+              </div>
+
               <h3 className="admin-section-label">Media & Streams</h3>
               <div className="admin-form-grid">
                 <label className="admin-field">
@@ -825,6 +894,17 @@ export default function Admin() {
             </div>
 
             <div className="admin-modal__footer">
+              {!isNewMovie && editingMovie.id && (
+                <button
+                  type="button"
+                  className="admin-btn admin-btn--ghost"
+                  style={{ marginRight: 'auto' }}
+                  onClick={() => window.open(`/${editingMovie.id}`, '_blank')}
+                >
+                  <ExternalLink size={15} />
+                  <span>Open /{editingMovie.id}</span>
+                </button>
+              )}
               <button type="button" className="admin-btn admin-btn--ghost" onClick={() => setEditingMovie(null)}>
                 Cancel
               </button>

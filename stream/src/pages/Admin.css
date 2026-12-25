@@ -706,6 +706,66 @@
   animation: adminSpin 0.9s linear infinite;
 }
 
+/* ── Details Page Live Hero Preview ── */
+.admin-detail-preview {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  min-height: 170px;
+  background-color: #161625;
+  background-size: cover;
+  background-position: center right;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  padding: 20px;
+}
+
+.admin-detail-preview__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(13, 11, 20, 0.96) 0%, rgba(13, 11, 20, 0.78) 48%, rgba(13, 11, 20, 0.2) 100%);
+}
+
+.admin-detail-preview__content {
+  position: relative;
+  z-index: 2;
+  max-width: 65%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-detail-preview__logo {
+  max-width: 180px;
+  max-height: 64px;
+  object-fit: contain;
+  object-position: left;
+}
+
+.admin-detail-preview__title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.admin-detail-preview__meta {
+  display: flex;
+  gap: 10px;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.admin-detail-preview__desc {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.7);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 @keyframes adminSpin {
   to { transform: rotate(360deg); }
 }
