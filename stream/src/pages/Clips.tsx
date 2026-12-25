@@ -1,14 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Volume2, VolumeX, Plus, Check, Share2, Play,
-  Home, PlaySquare, Gamepad2
+  Volume2, VolumeX, Plus, Check, Share2, Play
 } from 'lucide-react';
 import { isInMyList, addToMyList, removeFromMyList } from '../services/listService';
 import { allMovies as staticAllMovies } from '../data/movies';
 import type { Movie } from '../data/movies';
 import { fetchAllMovies } from '../services/movieService';
-import { getProfiles } from '../services/profileService';
+import MobileNav from '../components/MobileNav';
 import './Clips.css';
 
 // Include any movie that has a tall trailer (vertical video)
@@ -357,10 +356,8 @@ function ClipItem({ movie, isActive, isNext, isPrev, isMuted, onMuteToggle, inde
 //  Page wrapper
 // ─────────────────────────────────────────────────────────
 export default function Clips() {
-  const navigate = useNavigate();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
-  const [activeProfile, setActiveProfile] = useState<any>(null);
   const [clipsData, setClipsData] = useState<Movie[]>(staticClipsData);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -374,18 +371,6 @@ export default function Clips() {
       );
       if (uniqueClips.length > 0) setClipsData(uniqueClips);
     });
-  }, []);
-
-  // Load active profile for the bottom nav avatar
-  useEffect(() => {
-    const stored = localStorage.getItem('activeProfile');
-    if (stored) {
-      setActiveProfile(JSON.parse(stored));
-    } else {
-      getProfiles()
-        .then(data => { if (data.length > 0) setActiveProfile(data[0]); })
-        .catch(() => {});
-    }
   }, []);
 
   // Intersection observer: detect which clip is most visible
@@ -435,33 +420,8 @@ export default function Clips() {
 
       </div>
 
-      {/* ── Embedded bottom nav (global nav is suppressed on this route) ── */}
-      <nav className="clips-bottom-nav">
-        <button className="clips-nav-btn" onClick={() => navigate('/browse')}>
-          <Home size={24} strokeWidth={1.5} />
-          <span>Home</span>
-        </button>
-
-        <button className="clips-nav-btn clips-nav-btn--active">
-          <PlaySquare size={24} fill="white" strokeWidth={2} />
-          <span>Clips</span>
-        </button>
-
-        <button className="clips-nav-btn">
-          <Gamepad2 size={24} strokeWidth={1.5} />
-          <span>Games</span>
-        </button>
-
-        <button className="clips-nav-btn" onClick={() => navigate('/my-lsfplus')}>
-          <div className="clips-nav-avatar">
-            {activeProfile?.image
-              ? <img src={activeProfile.image} alt="Profile" />
-              : <span>S</span>
-            }
-          </div>
-          <span>My LSFPlus</span>
-        </button>
-      </nav>
+      {/* ── Shared Liquid Glass MobileNav bottom bar ── */}
+      <MobileNav />
     </>
   );
 }

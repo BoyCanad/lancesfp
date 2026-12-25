@@ -327,6 +327,7 @@ export default function MovieDetail() {
     : movie.detailBanner || movie.banner || movie.thumbnail;
 
   const isElBimbo = movie.genre.includes('Ang Huling El Bimbo') || movie.id.includes('el-bimbo');
+  const isElBimboNostalgia = movie.id === 'ang-huling-el-bimbo-play' || movie.id === 'ang-huling-el-bimbo-play-xray';
 
   // Progress Calculation
   const progressPercent = progress ? (progress.progress_ms / progress.duration_ms) * 100 : 0;
@@ -343,7 +344,39 @@ export default function MovieDetail() {
   };
 
   return (
-    <div className="mdetail-page-wrapper">
+    <div className={`mdetail-page-wrapper ${isElBimboNostalgia ? 'mdetail-nostalgia' : ''}`}>
+      {isElBimboNostalgia && (
+        <div className="mdetail-nostalgia-fx" aria-hidden="true">
+          <div className="mdetail-nostalgia-warmth" />
+          <div className="mdetail-nostalgia-lightleak" />
+          <div className="mdetail-nostalgia-grain" />
+          <div className="mdetail-nostalgia-vignette" />
+          <div className="mdetail-nostalgia-dust">
+            {Array.from({ length: 32 }).map((_, i) => {
+              const isAsh = i % 3 === 0;
+              const size = isAsh ? 2.5 + (i % 4) * 1.4 : 1.5 + (i % 3) * 1.1;
+              const left = (i * 37 + (i % 5) * 7) % 100;
+              const duration = 12 + (i % 7) * 2.8;
+              const delay = -((i * 1.9) % 16);
+              const drift = ((i % 2 === 0 ? 1 : -1) * (24 + (i % 5) * 14));
+              return (
+                <span
+                  key={i}
+                  className={`mdetail-dust-particle ${isAsh ? 'is-ash' : 'is-mote'}`}
+                  style={{
+                    left: `${left}%`,
+                    width: `${size}px`,
+                    height: `${isAsh ? size * 0.65 : size}px`,
+                    animationDuration: `${duration}s`,
+                    animationDelay: `${delay}s`,
+                    ['--dust-drift' as string]: `${drift}px`,
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
       <button className="mdetail-back-btn" onClick={() => navigate(-1)}>
         <ArrowLeft size={28} />
       </button>
