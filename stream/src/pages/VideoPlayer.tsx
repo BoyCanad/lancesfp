@@ -654,6 +654,21 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
   const [isScrubbing, setIsScrubbing] = useState(false);
   const isScrubbingRef = useRef(false);
   const [hasStartedPlaying, setHasStartedPlaying] = useState(false);
+  // Pre-roll studio logo intro (Paramount+ style) — only for fresh titles with no watch progress
+  const isElBimboIntro = id === 'ang-huling-el-bimbo-play' || id === 'ang-huling-el-bimbo-play-xray';
+  const STUDIO_INTRO_URL = isElBimboIntro
+    ? 'https://res.cloudinary.com/dtzphltjc/video/upload/v1798157023/logoaniel_hs9u0j.mp4'
+    : 'https://res.cloudinary.com/dtzphltjc/video/upload/v1798157023/logoani_yonzjm.mp4';
+  const [introState, setIntroState] = useState<'checking' | 'playing' | 'done'>(() => {
+    const hasClip = location.search.includes('clip=');
+    return (!hasClip && navigator.onLine) ? 'checking' : 'done';
+  });
+  const [hasIntroStarted, setHasIntroStarted] = useState(false);
+  const [introBlackFade, setIntroBlackFade] = useState(false);
+  const introActiveRef = useRef(introState !== 'done');
+  const introVideoRef = useRef<HTMLVideoElement>(null);
+  const introFinishedForIdRef = useRef<string | null>(null);
+  const isIntroMode = introState === 'playing';
   const [isClippingMode, setIsClippingMode] = useState(false);
   const [showShareMoment, setShowShareMoment] = useState(false);
   const [clipStart, setClipStart] = useState(0);
@@ -1105,20 +1120,135 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
     };
   }, [videoSrc, movie, location.state, id]);
 
-  useEffect(() => {
-    if (!activeProfileId || !id) return;
+  const finishStudioIntro = () => {
+    if (!introActiveRef.current && introState === 'done') return;
+    // Step 1: Smoothly fade to black
+    setIntroBlackFade(true);
 
-    // Load initial progress
-    getWatchProgress(activeProfileId).then(data => {
-      const existing = data.find(p => p.movie_id === id);
-      if (existing && videoRef.current) {
-        // If progress is > 95%, maybe just start over? 
-        // For now, always seek.
-        videoRef.current.currentTime = existing.progress_ms / 1000;
-        setCurrentTime(existing.progress_ms / 1000);
+    // Step 2: While fully black, swap from intro to movie and start playback
+    window.setTimeout(() => {
+      introActiveRef.current = false;
+      setIntroState('done');
+      setHasIntroStarted(false);
+
+      if (videoRef.current) {
+        videoRef.current.play()
+          .then(() => {
+            setIsPlaying(true);
+            setIsLoading(false);
+            setHasStartedPlaying(true);
+            if (pendingClipSeekRef.current !== null && !hasAppliedClipSeekRef.current && videoRef.current) {
+              hasAppliedClipSeekRef.current = true;
+              const seekTo = pendingClipSeekRef.current;
+              setTimeout(() => {
+                if (videoRef.current) videoRef.current.currentTime = seekTo;
+              }, 300);
+            }
+          })
+          .catch(() => {
+            playPendingRef.current = true;
+          });
       }
+
+      // Step 3: Smoothly fade out of black to reveal the movie
+      window.setTimeout(() => {
+        setIntroBlackFade(false);
+      }, 120);
+    }, 520);
+  };
+
+  useEffect(() => {
+    const keyForCheck = (location.state?.episodeId as string | undefined) || id || '';
+    if (!id) return;
+
+    // Only run intro check once per title load
+    if (introFinishedForIdRef.current === keyForCheck) return;
+
+    const hasClip = location.search.includes('clip=');
+    if (hasClip || !navigator.onLine || isUsingOfflineSource || location.state?.offlineUrl) {
+      introActiveRef.current = false;
+      setIntroState('done');
+      introFinishedForIdRef.current = keyForCheck;
+      return;
+    }
+
+    // Wait briefly for activeProfileId to resolve from localStorage before checking progress
+    if (!activeProfileId) {
+      const stored = localStorage.getItem('activeProfile');
+      if (stored) {
+        return; // Effect will re-run once activeProfileId state updates
+      }
+      // No profile in localStorage -> no saved progress, play intro
+      introFinishedForIdRef.current = keyForCheck;
+      introActiveRef.current = true;
+      setIntroState('playing');
+      return;
+    }
+
+    let cancelled = false;
+    const guardTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        introFinishedForIdRef.current = keyForCheck;
+        introActiveRef.current = false;
+        setIntroState('done');
+        videoRef.current?.play().then(() => setIsPlaying(true)).catch(() => {});
+      }
+    }, 3000);
+
+    // Load initial progress and decide whether to play the studio intro
+    getWatchProgress(activeProfileId)
+      .then(data => {
+        if (cancelled) return;
+        window.clearTimeout(guardTimer);
+        introFinishedForIdRef.current = keyForCheck;
+
+        const existing = data.find(p => p.movie_id === keyForCheck || p.movie_id === id);
+        if (existing && existing.progress_ms > 0) {
+          // Title is in Continue Watching / has progress -> skip intro and resume
+          introActiveRef.current = false;
+          setIntroState('done');
+          if (videoRef.current) {
+            videoRef.current.currentTime = existing.progress_ms / 1000;
+            setCurrentTime(existing.progress_ms / 1000);
+          }
+          videoRef.current?.play().then(() => setIsPlaying(true)).catch(() => {});
+        } else {
+          // Fresh play with no progress -> play studio logo intro
+          introActiveRef.current = true;
+          setIntroState('playing');
+          if (videoRef.current && !videoRef.current.paused) {
+            videoRef.current.pause();
+          }
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        window.clearTimeout(guardTimer);
+        introFinishedForIdRef.current = keyForCheck;
+        introActiveRef.current = false;
+        setIntroState('done');
+        videoRef.current?.play().then(() => setIsPlaying(true)).catch(() => {});
+      });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(guardTimer);
+    };
+  }, [activeProfileId, id, location.search, location.state?.episodeId, location.state?.offlineUrl, isUsingOfflineSource]);
+
+  // Autoplay the studio intro video once active (fallback to muted if browser blocks audio autoplay)
+  useEffect(() => {
+    if (introState !== 'playing' || !introVideoRef.current) return;
+    const el = introVideoRef.current;
+    el.currentTime = 0;
+    el.muted = false;
+    el.play().catch(() => {
+      el.muted = true;
+      el.play().catch(() => {
+        finishStudioIntro();
+      });
     });
-  }, [activeProfileId, id]);
+  }, [introState]);
 
   // For past stream episodes each has a unique UUID (episodeId) passed via location.state.
   // Using it as the watch-progress key prevents all episodes sharing the 'after-hours' slot.
@@ -1601,6 +1731,10 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
           }
           setVideoError(null);
           setIsLoading(false);
+          if (introActiveRef.current) {
+            playPendingRef.current = true;
+            return;
+          }
           videoRef.current?.play()
             .then(() => {
               setIsPlaying(true);
@@ -1722,12 +1856,16 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
         videoRef.current.load();
         videoRef.current.src = activeSource;
         videoRef.current.load();
-        videoRef.current.play()
-          .then(() => setIsPlaying(true))
-          .catch(err => {
-            console.warn("Native HLS autoplay blocked:", err);
-            playPendingRef.current = true;
-          });
+        if (!introActiveRef.current) {
+          videoRef.current.play()
+            .then(() => setIsPlaying(true))
+            .catch(err => {
+              console.warn("Native HLS autoplay blocked:", err);
+              playPendingRef.current = true;
+            });
+        } else {
+          playPendingRef.current = true;
+        }
       } else {
         setVideoError("Your browser does not support HLS video streaming.");
         setIsLoading(false);
@@ -1736,21 +1874,25 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
       // Regular mp4 or other formats (including cached downloads)
       hlsManagedRef.current = false;
       videoRef.current.src = activeSource;
-      videoRef.current.play()
-        .then(() => {
-          setIsPlaying(true);
-          if (pendingClipSeekRef.current !== null && !hasAppliedClipSeekRef.current && videoRef.current) {
-            hasAppliedClipSeekRef.current = true;
-            const seekTo = pendingClipSeekRef.current;
-            setTimeout(() => {
-              if (videoRef.current) videoRef.current.currentTime = seekTo;
-            }, 300);
-          }
-        })
-        .catch(err => {
-          console.warn("MP4 autoplay blocked:", err);
-          playPendingRef.current = true;
-        });
+      if (!introActiveRef.current) {
+        videoRef.current.play()
+          .then(() => {
+            setIsPlaying(true);
+            if (pendingClipSeekRef.current !== null && !hasAppliedClipSeekRef.current && videoRef.current) {
+              hasAppliedClipSeekRef.current = true;
+              const seekTo = pendingClipSeekRef.current;
+              setTimeout(() => {
+                if (videoRef.current) videoRef.current.currentTime = seekTo;
+              }, 300);
+            }
+          })
+          .catch(err => {
+            console.warn("MP4 autoplay blocked:", err);
+            playPendingRef.current = true;
+          });
+      } else {
+        playPendingRef.current = true;
+      }
     }
 
     // Reset volume as it might have been set to 0 by the inline trailer fade-out
@@ -1891,6 +2033,21 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
   };
 
   const togglePlay = () => {
+    if (introActiveRef.current && introVideoRef.current) {
+      if (introVideoRef.current.paused) {
+        introVideoRef.current.play()
+          .then(() => {
+            setIsPlaying(true);
+            triggerIndicator('play');
+          })
+          .catch(() => {});
+      } else {
+        introVideoRef.current.pause();
+        setIsPlaying(false);
+        triggerIndicator('pause');
+      }
+      return;
+    }
     if (!videoRef.current) return;
     if (isPlaying) {
       videoRef.current.pause();
@@ -2515,7 +2672,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
   const handleCanPlay = () => {
     setIsLoading(false);
     // Execute any queued play intent (user tapped before hls.js was ready)
-    if (playPendingRef.current && videoRef.current) {
+    if (playPendingRef.current && videoRef.current && !introActiveRef.current) {
       playPendingRef.current = false;
       videoRef.current.play()
         .then(() => setIsPlaying(true))
@@ -3064,7 +3221,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
           </div>
         )}
 
-        {/* Loading Poster Overlay */}
+        {/* Loading Poster Overlay (Sequence step 1: Poster -> Intro -> Movie) */}
         {(movie?.banner || movie?.thumbnail) && (
           <img
             src={movie.banner || movie.thumbnail}
@@ -3076,12 +3233,35 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
               height: '100%',
               objectFit: 'cover',
               zIndex: 15,
-              opacity: hasStartedPlaying ? 0 : 1,
-              transition: 'opacity 0.4s ease',
+              opacity: (hasStartedPlaying || hasIntroStarted) ? 0 : 1,
+              transition: 'opacity 0.5s ease',
               pointerEvents: 'none'
             }}
           />
         )}
+
+        {/* Studio Logo Intro inside player stage (Sequence step 2: under player controls) */}
+        {introState === 'playing' && (
+          <video
+            ref={introVideoRef}
+            src={STUDIO_INTRO_URL}
+            className="studio-intro-video"
+            playsInline
+            preload="auto"
+            onPlaying={() => {
+              setHasIntroStarted(true);
+              setIsLoading(false);
+              setIsPlaying(true);
+            }}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={finishStudioIntro}
+            onError={finishStudioIntro}
+          />
+        )}
+
+        {/* Smooth black fade veil between Intro and Movie (Sequence step 3) */}
+        <div className={`studio-black-fade ${introBlackFade ? 'is-active' : ''}`} />
         <video
           ref={videoRef}
           playsInline
@@ -3371,7 +3551,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
         )}
 
         {/* Skip Intro/Logo Button */}
-        {(activeSkipPoint || recentlyPassedSkipPoint) && (
+        {!isIntroMode && (activeSkipPoint || recentlyPassedSkipPoint) && (
           <button
             className={`skip-intro-btn ${activeSkipPoint ? 'show' : 'hide'}`}
             onClick={() => {
@@ -3389,14 +3569,22 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
           {/* Timeline */}
           <div className="timeline-container">
             <div
-              className="timeline-track-wrapper"
-              onMouseMove={handleTimelineMouseMove}
-              onMouseDown={seekFromEvent}
-              onMouseLeave={handleTimelineMouseLeave}
-              onTouchMove={handleTimelineTouchMove}
-              onTouchStart={handleTimelineTouchStart}
-              onTouchEnd={handleTimelineTouchEnd}
-              style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center', marginRight: '15px', cursor: 'pointer' }}
+              className={`timeline-track-wrapper ${isIntroMode ? 'is-locked' : ''}`}
+              onMouseMove={isIntroMode ? undefined : handleTimelineMouseMove}
+              onMouseDown={isIntroMode ? undefined : seekFromEvent}
+              onMouseLeave={isIntroMode ? undefined : handleTimelineMouseLeave}
+              onTouchMove={isIntroMode ? undefined : handleTimelineTouchMove}
+              onTouchStart={isIntroMode ? undefined : handleTimelineTouchStart}
+              onTouchEnd={isIntroMode ? undefined : handleTimelineTouchEnd}
+              style={{
+                flex: 1,
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                marginRight: '15px',
+                cursor: isIntroMode ? 'default' : 'pointer',
+                pointerEvents: isIntroMode ? 'none' : 'auto'
+              }}
             >
               {showPreview && (
                 <div
@@ -3459,17 +3647,19 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
                 type="range"
                 min="0"
                 max={duration || 100}
-                value={currentTime}
+                value={isIntroMode ? (duration || 100) : currentTime}
+                readOnly={isIntroMode}
+                disabled={isIntroMode}
                 onChange={() => {/* seeking handled by onMouseDown on wrapper */ }}
-                className="timeline-slider"
+                className={`timeline-slider ${isIntroMode ? 'is-locked' : ''}`}
                 style={{
-                  backgroundSize: `${(currentTime / Math.max(duration, 1)) * 100}% 100%`,
+                  backgroundSize: isIntroMode ? '100% 100%' : `${(currentTime / Math.max(duration, 1)) * 100}% 100%`,
                   margin: 0,
                   pointerEvents: 'none' // wrapper handles all mouse events
                 }}
               />
             </div>
-            <span className="time-text">{formatTime(duration - currentTime)}</span>
+            <span className="time-text">{isIntroMode ? formatTime(0) : formatTime(duration - currentTime)}</span>
           </div>
 
           {/* Bottom Control Bar */}

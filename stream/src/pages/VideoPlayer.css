@@ -13,6 +13,40 @@
   font-family: 'Inter', system-ui, sans-serif;
 }
 
+/* ── Studio Logo Intro inside player stage (Paramount+ style) ── */
+.studio-intro-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.studio-black-fade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  z-index: 16;
+  pointer-events: none;
+  transition: opacity 0.55s ease-in-out;
+}
+
+.studio-black-fade.is-active {
+  opacity: 1;
+}
+
+.timeline-slider.is-locked::-webkit-slider-thumb {
+  opacity: 0 !important;
+}
+
+.timeline-slider.is-locked::-moz-range-thumb {
+  opacity: 0 !important;
+}
+
 .video-player-container.is-playing:not(.show-controls) {
   cursor: none !important;
 }
@@ -263,7 +297,8 @@
 }
 
 .custom-subtitle-text.is-positioned {
-  padding: 0 12px !important; /* Small safe area to prevent cut-off */
+  padding: 0 12px !important;
+  /* Small safe area to prevent cut-off */
   margin-left: 0 !important;
   margin-right: 0 !important;
   max-width: 95vw !important;
@@ -508,18 +543,18 @@
   width: 100%;
   height: 8px;
   /* Base transparent track */
-  background-color: rgba(255, 255, 255, 0.2) !important; 
+  background-color: rgba(255, 255, 255, 0.2) !important;
   border-radius: 4px;
   outline: none;
   cursor: pointer;
   transition: height 0.1s ease;
-  
+
   /* The Premium Dark Purple Fill */
   background-image: linear-gradient(90deg, #4c1d95, #6b21a8) !important;
   background-repeat: no-repeat !important;
-  
+
   /* Forces modern browsers (like Safari/Chrome) to respect the purple */
-  accent-color: #6b21a8 !important; 
+  accent-color: #6b21a8 !important;
 }
 
 .timeline-slider:hover {
@@ -1520,6 +1555,7 @@
       margin-right: 0 !important;
       order: 2;
     }
+
     .xray-mobile-top-bar .top-right-controls {
       margin-left: auto !important;
       margin-right: 0 !important;
@@ -1784,8 +1820,10 @@
   position: absolute;
   bottom: 56px;
   right: 60px;
-  width: 42vw;        /* <--- FIX: Replaced 'auto' with a hard vw unit */
-  max-width: 480px;   /* <--- FIX: Bumped to 480px to accommodate the playing logo size */
+  width: 42vw;
+  /* <--- FIX: Replaced 'auto' with a hard vw unit */
+  max-width: 480px;
+  /* <--- FIX: Bumped to 480px to accommodate the playing logo size */
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1801,7 +1839,7 @@
   right: 5%;
   width: 40%;
   max-width: 450px;
-  gap: 0px; 
+  gap: 0px;
 }
 
 /* 4. Description Smooth Reveal (Ensure this stayed the same from before) */
@@ -1813,16 +1851,16 @@
   color: #e5e5e5;
   text-align: right;
   width: 100%;
-  
+
   /* Hiding State (Trailer is playing) */
   opacity: 0;
   max-height: 0;
   overflow: hidden;
-  transform: translateY(15px); 
-  
+  transform: translateY(15px);
+
   transition: opacity 0.4s cubic-bezier(0.25, 1, 0.5, 1),
-              max-height 0.7s cubic-bezier(0.25, 1, 0.5, 1),
-              transform 0.7s cubic-bezier(0.25, 1, 0.5, 1);
+    max-height 0.7s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.7s cubic-bezier(0.25, 1, 0.5, 1);
   will-change: opacity, max-height, transform;
 }
 
@@ -1831,11 +1869,11 @@
   opacity: 1;
   max-height: 150px;
   margin-bottom: 25px !important;
-  transform: translateY(0); 
-  
-  transition: opacity 0.8s cubic-bezier(0.25, 1, 0.5, 1) 0.2s, 
-              max-height 0.9s cubic-bezier(0.25, 1, 0.5, 1),
-              transform 0.9s cubic-bezier(0.25, 1, 0.5, 1);
+  transform: translateY(0);
+
+  transition: opacity 0.8s cubic-bezier(0.25, 1, 0.5, 1) 0.2s,
+    max-height 0.9s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.9s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* Logo fades in softly to replace the next-up logo perfectly */
@@ -1868,11 +1906,14 @@
 
 /* 2. LOGO */
 .inline-trailer-logo {
-  width: 100%;       /* <--- FIX: Replaced 'auto' with 100% to allow smooth math interpolation */
-  max-width: 530px;  /* <--- Expanded playing size (desktop only) */
+  width: 100%;
+  /* <--- FIX: Replaced 'auto' with 100% to allow smooth math interpolation */
+  max-width: 530px;
+  /* <--- Expanded playing size (desktop only) */
   max-height: 230px;
   object-fit: contain;
-  object-position: right bottom; /* <--- FIX: Anchors the image strictly to the right side so it never floats away from the buttons while scaling */
+  object-position: right bottom;
+  /* <--- FIX: Anchors the image strictly to the right side so it never floats away from the buttons while scaling */
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6));
   margin-bottom: 0;
   transition: all 0.9s cubic-bezier(0.25, 1, 0.5, 1);
@@ -1883,26 +1924,29 @@
 .inline-trailer-branding.static-banner-state .inline-trailer-logo {
   width: 90%;
   max-width: 350px;
-  max-height: 400px; /* <--- FIX: Raises the ceiling so tall logos can fully expand! */
+  max-height: 400px;
+  /* <--- FIX: Raises the ceiling so tall logos can fully expand! */
   margin-bottom: 20px;
 }
 
 /* 3. TITLE STATES */
 .inline-trailer-title {
   color: white;
-  font-size: 2.8rem; /* Trailer Playing Size */
+  font-size: 2.8rem;
+  /* Trailer Playing Size */
   font-weight: 800;
   margin: 0;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
   text-align: right;
   transition: all 0.9s cubic-bezier(0.25, 1, 0.5, 1);
   will-change: font-size, margin-bottom;
-  transform: none !important; 
+  transform: none !important;
 }
 
 /* 1:1 Pixel Match with .next-up-title-text */
 .inline-trailer-branding.static-banner-state .inline-trailer-title {
-  font-size: 2.5rem; /* Countdown Size */
+  font-size: 2.5rem;
+  /* Countdown Size */
   margin-bottom: 20px;
 }
 
@@ -2063,7 +2107,7 @@
     background-color: white;
     width: 8px;
     height: 8px;
-    box-shadow: 0 0 8px rgba(255,255,255,0.6);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
   }
 
   /* Subtitles on mobile */
@@ -2131,8 +2175,8 @@
   object-fit: cover;
   z-index: 55;
   transform: scale(1);
-  transition: opacity 1.2s cubic-bezier(0.25, 1, 0.5, 1), 
-              transform 1.6s cubic-bezier(0.25, 1, 0.5, 1);
+  transition: opacity 1.2s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 1.6s cubic-bezier(0.25, 1, 0.5, 1);
   will-change: opacity, transform;
 }
 
@@ -2143,7 +2187,8 @@
 
 .inline-trailer-banner.fade-out {
   opacity: 0 !important;
-  transform: scale(1.05); /* Subtle zoom-in as it fades out */
+  transform: scale(1.05);
+  /* Subtle zoom-in as it fades out */
   pointer-events: none;
 }
 
@@ -2481,7 +2526,8 @@
   /* Allow more room for long lists */
   display: flex;
   flex-direction: column;
-  overflow: hidden; /* Keep the sheet fixed, scroll content only */
+  overflow: hidden;
+  /* Keep the sheet fixed, scroll content only */
 }
 
 
@@ -2540,7 +2586,8 @@
 
 .mobile-menu-scrollable {
   flex: 1;
-  overflow-y: hidden; /* Don't scroll the whole menu */
+  overflow-y: hidden;
+  /* Don't scroll the whole menu */
   padding-right: 5px;
   -webkit-overflow-scrolling: touch;
 }
@@ -2745,7 +2792,8 @@
 
 /* Individual section scrolling */
 .mobile-scroll-container {
-  max-height: 55vh; /* Limit height of each section */
+  max-height: 55vh;
+  /* Limit height of each section */
   overflow-y: auto;
   padding-right: 10px;
 }
@@ -3769,7 +3817,7 @@
   gap: 4px;
   text-align: center;
   pointer-events: none;
-  filter: drop-shadow(0 2px 8px rgba(0,0,0,0.8));
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.8));
 }
 
 .vidrock-title-main {
@@ -4042,7 +4090,9 @@
 }
 
 @keyframes vidrock-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .vidrock-loading-text {
@@ -4116,6 +4166,7 @@
 
 /* 5. MOBILE OVERRIDES */
 @media (max-width: 896px) {
+
   .inline-trailer-branding,
   .inline-trailer-branding.static-banner-state {
     bottom: 20px;
@@ -4125,19 +4176,23 @@
     max-width: none;
     align-items: flex-start;
   }
+
   .inline-trailer-branding.static-banner-state .inline-trailer-logo,
   .inline-trailer-branding.static-banner-state .inline-trailer-title {
     margin-bottom: 15px;
   }
 
   .inline-trailer-logo {
-    object-position: left bottom; /* Flips the anchor to the left for mobile layout */
-    max-width: 310px;             /* Compact logo size on mobile while playing */
+    object-position: left bottom;
+    /* Flips the anchor to the left for mobile layout */
+    max-width: 310px;
+    /* Compact logo size on mobile while playing */
     max-height: 135px;
   }
 
   .inline-trailer-branding.static-banner-state .inline-trailer-logo {
-    max-width: 360px;             /* Enlarged logo size on mobile static banner state */
+    max-width: 360px;
+    /* Enlarged logo size on mobile static banner state */
     max-height: 160px;
   }
 
@@ -4151,7 +4206,8 @@
    ========================================================================== */
 .vplayer-synced-lyrics-popup {
   position: absolute;
-  z-index: 85; /* Above video stage, below controls */
+  z-index: 85;
+  /* Above video stage, below controls */
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, rgba(16, 17, 25, 0.92) 0%, rgba(10, 11, 18, 0.98) 100%);
@@ -4166,8 +4222,8 @@
   will-change: transform;
   transform: translateZ(0);
   transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-              height 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.25s ease;
+    height 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease;
 }
 
 /* Corner Floating Popup Mode (Default) */
@@ -4184,10 +4240,12 @@
     opacity: 0;
     transform: scale(0.84) translateY(24px);
   }
+
   65% {
     opacity: 1;
     transform: scale(1.02) translateY(-3px);
   }
+
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -4211,10 +4269,12 @@
     opacity: 0;
     transform: translate(-50%, -50%) scale(0.85);
   }
+
   65% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1.02);
   }
+
   100% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
@@ -4318,10 +4378,13 @@
 }
 
 @keyframes lyricsPulseDot {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scale(1);
     opacity: 1;
   }
+
   50% {
     transform: scale(0.65);
     opacity: 0.4;
@@ -4465,6 +4528,7 @@
     opacity: 0;
     transform: scale(0.96) translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -4520,17 +4584,34 @@
   animation: lyricsWaveIdle 2s infinite ease-in-out;
 }
 
-.vplayer-lyrics-soundwaves .bar-1 { animation-delay: 0.1s; }
-.vplayer-lyrics-soundwaves .bar-2 { animation-delay: 0.3s; }
-.vplayer-lyrics-soundwaves .bar-3 { animation-delay: 0.5s; }
-.vplayer-lyrics-soundwaves .bar-4 { animation-delay: 0.7s; }
-.vplayer-lyrics-soundwaves .bar-5 { animation-delay: 0.9s; }
+.vplayer-lyrics-soundwaves .bar-1 {
+  animation-delay: 0.1s;
+}
+
+.vplayer-lyrics-soundwaves .bar-2 {
+  animation-delay: 0.3s;
+}
+
+.vplayer-lyrics-soundwaves .bar-3 {
+  animation-delay: 0.5s;
+}
+
+.vplayer-lyrics-soundwaves .bar-4 {
+  animation-delay: 0.7s;
+}
+
+.vplayer-lyrics-soundwaves .bar-5 {
+  animation-delay: 0.9s;
+}
 
 @keyframes lyricsWaveIdle {
-  0%, 100% {
+
+  0%,
+  100% {
     height: 4px;
     background: rgba(255, 255, 255, 0.25);
   }
+
   50% {
     height: 14px;
     background: rgba(250, 45, 72, 0.75);
@@ -4615,6 +4696,7 @@
 
 /* Mobile Portrait & Small Devices */
 @media (max-width: 768px) {
+
   .vplayer-synced-lyrics-popup.is-corner,
   .vplayer-synced-lyrics-popup.is-centered {
     top: auto;
@@ -4636,10 +4718,12 @@
       opacity: 0;
       transform: scale(0.88) translateY(20px);
     }
+
     65% {
       opacity: 1;
       transform: scale(1.02) translateY(-3px);
     }
+
     100% {
       opacity: 1;
       transform: scale(1) translateY(0);
@@ -4700,7 +4784,8 @@
 
 /* Mobile Landscape (Phone held horizontally during fullscreen movie) */
 @media (max-height: 520px) and (orientation: landscape),
-       (max-width: 930px) and (orientation: landscape) {
+(max-width: 930px) and (orientation: landscape) {
+
   .vplayer-synced-lyrics-popup.is-corner,
   .vplayer-synced-lyrics-popup.is-centered {
     top: 10px !important;
@@ -4791,4 +4876,4 @@
     padding: 3px 8px;
     font-size: 0.65rem;
   }
-}
+}
