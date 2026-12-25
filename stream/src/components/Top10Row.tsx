@@ -29,7 +29,7 @@ const getDetailPath = (movie: Movie) => {
     'a-day-in-my-life-stem': '/a-day-in-my-life-stem',
     't1': '/11-stem-a',
   };
-  return map[movie.id] || '/browse';
+  return map[movie.id] || `/${movie.id}`;
 };
 
 // ─── Single Top 10 Card ─────────────────────────────────────

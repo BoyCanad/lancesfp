@@ -19,6 +19,7 @@ import {
   EyeOff,
   Check,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import type { Movie } from '../data/movies';
 import {
@@ -35,8 +36,9 @@ import {
 } from '../services/movieService';
 import './Admin.css';
 
-type AdminTab = 'titles' | 'rows';
+type AdminTab = 'titles' | 'rows' | 'hero';
 type TitleFilter = 'all' | 'movie' | 'show' | 'coming_soon';
+type DetailColMode = 'none' | 'linked' | 'custom';
 
 const emptyMovie = (): Movie => ({
   id: '',
@@ -111,6 +113,18 @@ export default function Admin() {
   const [warningsInput, setWarningsInput] = useState('');
   const [savingMovie, setSavingMovie] = useState(false);
 
+  // Per-title details page featured column state
+  const [detailColMode, setDetailColMode] = useState<DetailColMode>('none');
+  const [detailColTitle, setDetailColTitle] = useState('');
+  const [detailLinkedRowId, setDetailLinkedRowId] = useState('');
+  const [detailCustomMovieIds, setDetailCustomMovieIds] = useState<string[]>([]);
+  const [detailMovieSearch, setDetailMovieSearch] = useState('');
+
+  // Hero carousel editor state
+  const [heroMovieIds, setHeroMovieIds] = useState<string[]>([]);
+  const [heroSearch, setHeroSearch] = useState('');
+  const [savingHero, setSavingHero] = useState(false);
+
   // Row editor modal
   const [editingRow, setEditingRow] = useState<HomeRowConfig | null>(null);
   const [rowMovieSearch, setRowMovieSearch] = useState('');
@@ -136,6 +150,12 @@ export default function Admin() {
       ]);
       setMovies(m);
       setRows(r);
+      const heroRow = r.find((row) => row.row_type === 'hero');
+      setHeroMovieIds(heroRow?.movie_ids ? [...heroRow.movie_ids] : [
+        'ang-huling-el-bimbo-play',
+        'tindahan-ni-aling-nena',
+        'minsan',
+      ]);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to load data from Supabase.');
     } finally {
@@ -167,6 +187,16 @@ export default function Admin() {
     [movies]
   );
 
+  const homeContentRows = useMemo(
+    () => rows.filter((r) => r.row_type !== 'hero' && r.row_type !== 'detail'),
+    [rows]
+  );
+
+  const heroRowRecord = useMemo(
+    () => rows.find((r) => r.row_type === 'hero') || null,
+    [rows]
+  );
+
   // ── Movie handlers ────────────────────────────────────────────────────────
   const openNewMovie = () => {
     const draft = emptyMovie();
@@ -174,6 +204,11 @@ export default function Admin() {
     setEditingMovie(draft);
     setGenreInput('');
     setWarningsInput('');
+    setDetailColMode('none');
+    setDetailColTitle('');
+    setDetailLinkedRowId('');
+    setDetailCustomMovieIds([]);
+    setDetailMovieSearch('');
   };
 
   const openEditMovie = (movie: Movie) => {
@@ -181,6 +216,27 @@ export default function Admin() {
     setEditingMovie({ ...movie });
     setGenreInput((movie.genre || []).join(', '));
     setWarningsInput((movie.contentWarnings || []).join(', '));
+    setDetailMovieSearch('');
+
+    const existingDetailRow = rows.find(
+      (r) => r.row_type === 'detail' && r.see_all_path === movie.id
+    );
+    if (!existingDetailRow || !existingDetailRow.enabled) {
+      setDetailColMode('none');
+      setDetailColTitle('');
+      setDetailLinkedRowId('');
+      setDetailCustomMovieIds([]);
+    } else if (existingDetailRow.subtitle) {
+      setDetailColMode('linked');
+      setDetailColTitle(existingDetailRow.title || '');
+      setDetailLinkedRowId(existingDetailRow.subtitle);
+      setDetailCustomMovieIds([]);
+    } else {
+      setDetailColMode('custom');
+      setDetailColTitle(existingDetailRow.title || 'More Like This');
+      setDetailLinkedRowId('');
+      setDetailCustomMovieIds([...(existingDetailRow.movie_ids || [])]);
+    }
   };
 
   const handleSaveMovie = async (e: React.FormEvent) => {
@@ -212,6 +268,45 @@ export default function Admin() {
       };
 
       await upsertMovie(payload);
+
+      // Save per-title details page featured column config
+      const existingDetailRow = rows.find(
+        (r) => r.row_type === 'detail' && r.see_all_path === finalId
+      );
+      if (detailColMode === 'none') {
+        if (existingDetailRow) {
+          await upsertHomeRow({
+            ...existingDetailRow,
+            enabled: false,
+            subtitle: '',
+            movie_ids: [],
+          });
+        }
+      } else if (detailColMode === 'linked' && detailLinkedRowId) {
+        const targetRow = homeContentRows.find((r) => r.id === detailLinkedRowId);
+        await upsertHomeRow({
+          id: existingDetailRow?.id,
+          sort_order: 999,
+          row_type: 'detail',
+          title: detailColTitle.trim() || targetRow?.title || 'Featured',
+          movie_ids: [],
+          enabled: true,
+          subtitle: detailLinkedRowId,
+          see_all_path: finalId,
+        });
+      } else if (detailColMode === 'custom') {
+        await upsertHomeRow({
+          id: existingDetailRow?.id,
+          sort_order: 999,
+          row_type: 'detail',
+          title: detailColTitle.trim() || 'More Like This',
+          movie_ids: detailCustomMovieIds,
+          enabled: true,
+          subtitle: '',
+          see_all_path: finalId,
+        });
+      }
+
       setEditingMovie(null);
       await loadData();
       showToast(
@@ -283,9 +378,9 @@ export default function Admin() {
 
   const handleMoveRow = async (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= rows.length) return;
-    const current = rows[index];
-    const target = rows[targetIndex];
+    if (targetIndex < 0 || targetIndex >= homeContentRows.length) return;
+    const current = homeContentRows[index];
+    const target = homeContentRows[targetIndex];
     try {
       const orderA = current.sort_order;
       const orderB = target.sort_order === orderA ? orderA + direction * 10 : target.sort_order;
@@ -298,6 +393,63 @@ export default function Admin() {
       alert(`Reorder failed: ${err?.message || JSON.stringify(err)}`);
     }
   };
+
+  // ── Hero Carousel handlers ────────────────────────────────────────────────
+  const handleSaveHero = async () => {
+    setSavingHero(true);
+    try {
+      await upsertHomeRow({
+        id: heroRowRecord?.id,
+        sort_order: 0,
+        row_type: 'hero',
+        title: 'Hero Carousel',
+        movie_ids: heroMovieIds,
+        enabled: true,
+      });
+      await loadData();
+      showToast('Hero carousel updated');
+    } catch (err: any) {
+      alert(`Save hero carousel failed: ${err?.message || JSON.stringify(err)}`);
+    } finally {
+      setSavingHero(false);
+    }
+  };
+
+  const addHeroMovie = (movieId: string) => {
+    if (heroMovieIds.includes(movieId)) return;
+    setHeroMovieIds([...heroMovieIds, movieId]);
+  };
+
+  const removeHeroMovie = (movieId: string) => {
+    setHeroMovieIds(heroMovieIds.filter((id) => id !== movieId));
+  };
+
+  const moveHeroMovie = (idx: number, dir: -1 | 1) => {
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= heroMovieIds.length) return;
+    const copy = [...heroMovieIds];
+    [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
+    setHeroMovieIds(copy);
+  };
+
+  const availableHeroMovies = useMemo(() => {
+    const q = heroSearch.trim().toLowerCase();
+    return movies.filter((m) => {
+      if (heroMovieIds.includes(m.id)) return false;
+      if (!q) return true;
+      return m.title.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+    });
+  }, [movies, heroMovieIds, heroSearch]);
+
+  const availableDetailMovies = useMemo(() => {
+    const q = detailMovieSearch.trim().toLowerCase();
+    return movies.filter((m) => {
+      if (detailCustomMovieIds.includes(m.id)) return false;
+      if (editingMovie && m.id === editingMovie.id) return false;
+      if (!q) return true;
+      return m.title.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+    });
+  }, [movies, detailCustomMovieIds, detailMovieSearch, editingMovie]);
 
   const handleDeleteRow = async (row: HomeRowConfig) => {
     if (!window.confirm(`Delete row "${row.title}"?`)) return;
@@ -378,10 +530,15 @@ export default function Admin() {
               <Plus size={16} />
               <span>Add Title</span>
             </button>
-          ) : (
+          ) : activeTab === 'rows' ? (
             <button className="admin-btn admin-btn--primary" onClick={openNewRow}>
               <Plus size={16} />
               <span>Add Row</span>
+            </button>
+          ) : (
+            <button className="admin-btn admin-btn--primary" onClick={handleSaveHero} disabled={savingHero}>
+              {savingHero ? <Loader2 className="admin-spin" size={16} /> : <Save size={16} />}
+              <span>{savingHero ? 'Saving…' : 'Save Carousel'}</span>
             </button>
           )}
         </div>
@@ -397,11 +554,18 @@ export default function Admin() {
           <span>Titles ({movies.length})</span>
         </button>
         <button
+          className={`admin-tab ${activeTab === 'hero' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('hero')}
+        >
+          <Sparkles size={16} />
+          <span>Hero Carousel ({heroMovieIds.length})</span>
+        </button>
+        <button
           className={`admin-tab ${activeTab === 'rows' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('rows')}
         >
           <LayoutList size={16} />
-          <span>Home Rows ({rows.length})</span>
+          <span>Home Rows ({homeContentRows.length})</span>
         </button>
       </div>
 
@@ -500,14 +664,90 @@ export default function Admin() {
             )}
           </div>
         </>
+      ) : activeTab === 'hero' ? (
+        <div className="admin-rows-list">
+          <div className="admin-row-picker">
+            <div className="admin-row-picker__col">
+              <div className="admin-row-picker__label">
+                Carousel Slides Order ({heroMovieIds.length})
+              </div>
+              <div className="admin-row-picker__list" style={{ maxHeight: '420px' }}>
+                {heroMovieIds.length === 0 && (
+                  <div className="admin-row-picker__empty">No slides selected. Default featured titles will show.</div>
+                )}
+                {heroMovieIds.map((mid, idx) => {
+                  const m = movieById[mid];
+                  return (
+                    <div key={mid} className="admin-picker-item">
+                      <span className="admin-picker-item__num">{idx + 1}</span>
+                      <span className="admin-picker-item__title">{m?.title || mid}</span>
+                      <div className="admin-picker-item__btns">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveHeroMovie(idx, -1)}
+                          title="Move up"
+                        >
+                          <ArrowUp size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === heroMovieIds.length - 1}
+                          onClick={() => moveHeroMovie(idx, 1)}
+                          title="Move down"
+                        >
+                          <ArrowDown size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() => removeHeroMovie(mid)}
+                          title="Remove"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="admin-row-picker__col">
+              <div className="admin-row-picker__label">Add Titles to Hero Carousel</div>
+              <input
+                className="admin-picker-search"
+                placeholder="Search titles…"
+                value={heroSearch}
+                onChange={(e) => setHeroSearch(e.target.value)}
+              />
+              <div className="admin-row-picker__list" style={{ maxHeight: '380px' }}>
+                {availableHeroMovies.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className="admin-picker-item is-addable"
+                    onClick={() => addHeroMovie(m.id)}
+                  >
+                    <Plus size={14} />
+                    <span className="admin-picker-item__title">{m.title}</span>
+                  </button>
+                ))}
+                {availableHeroMovies.length === 0 && (
+                  <div className="admin-row-picker__empty">No more matching titles.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="admin-rows-list">
-          {rows.length === 0 && (
+          {homeContentRows.length === 0 && (
             <div className="admin-empty">
               No rows found in <code>home_rows</code>. Click <strong>Add Row</strong> to create one.
             </div>
           )}
-          {rows.map((row, idx) => (
+          {homeContentRows.map((row, idx) => (
             <div key={row.id} className={`admin-row-card ${!row.enabled ? 'is-disabled' : ''}`}>
               <div className="admin-row-card__order">
                 <button
@@ -521,7 +761,7 @@ export default function Admin() {
                 <span>{row.sort_order}</span>
                 <button
                   className="admin-icon-btn admin-icon-btn--sm"
-                  disabled={idx === rows.length - 1}
+                  disabled={idx === homeContentRows.length - 1}
                   onClick={() => handleMoveRow(idx, 1)}
                   title="Move down"
                 >
@@ -729,6 +969,129 @@ export default function Admin() {
                   />
                 </label>
               </div>
+
+              <h3 className="admin-section-label">Featured Column on Details Page</h3>
+              <div className="admin-form-grid">
+                <label className="admin-field">
+                  <span>Featured Column Source</span>
+                  <select
+                    value={detailColMode}
+                    onChange={(e) => setDetailColMode(e.target.value as DetailColMode)}
+                  >
+                    <option value="none">None (no featured column)</option>
+                    <option value="linked">Use an existing Home Row</option>
+                    <option value="custom">Custom list of titles</option>
+                  </select>
+                </label>
+
+                {detailColMode !== 'none' && (
+                  <label className="admin-field">
+                    <span>Column Heading (optional)</span>
+                    <input
+                      value={detailColTitle}
+                      onChange={(e) => setDetailColTitle(e.target.value)}
+                      placeholder={detailColMode === 'linked' ? 'Defaults to row title' : 'More Like This'}
+                    />
+                  </label>
+                )}
+
+                {detailColMode === 'linked' && (
+                  <label className="admin-field">
+                    <span>Select Home Row</span>
+                    <select
+                      value={detailLinkedRowId}
+                      onChange={(e) => setDetailLinkedRowId(e.target.value)}
+                    >
+                      <option value="">Choose a row…</option>
+                      {homeContentRows
+                        .filter((r) => r.row_type !== 'live')
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.title} ({r.movie_ids?.length || 0} titles)
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              {detailColMode === 'custom' && (
+                <div className="admin-row-picker">
+                  <div className="admin-row-picker__col">
+                    <div className="admin-row-picker__label">
+                      Selected ({detailCustomMovieIds.length})
+                    </div>
+                    <div className="admin-row-picker__list">
+                      {detailCustomMovieIds.length === 0 && (
+                        <div className="admin-row-picker__empty">No titles added yet.</div>
+                      )}
+                      {detailCustomMovieIds.map((mid, idx) => (
+                        <div key={mid} className="admin-picker-item">
+                          <span className="admin-picker-item__num">{idx + 1}</span>
+                          <span className="admin-picker-item__title">
+                            {movieById[mid]?.title || mid}
+                          </span>
+                          <div className="admin-picker-item__btns">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => {
+                                const copy = [...detailCustomMovieIds];
+                                [copy[idx], copy[idx - 1]] = [copy[idx - 1], copy[idx]];
+                                setDetailCustomMovieIds(copy);
+                              }}
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === detailCustomMovieIds.length - 1}
+                              onClick={() => {
+                                const copy = [...detailCustomMovieIds];
+                                [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                                setDetailCustomMovieIds(copy);
+                              }}
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="danger"
+                              onClick={() =>
+                                setDetailCustomMovieIds(detailCustomMovieIds.filter((x) => x !== mid))
+                              }
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="admin-row-picker__col">
+                    <div className="admin-row-picker__label">Add Titles</div>
+                    <input
+                      className="admin-picker-search"
+                      placeholder="Filter titles…"
+                      value={detailMovieSearch}
+                      onChange={(e) => setDetailMovieSearch(e.target.value)}
+                    />
+                    <div className="admin-row-picker__list">
+                      {availableDetailMovies.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className="admin-picker-item is-addable"
+                          onClick={() => setDetailCustomMovieIds([...detailCustomMovieIds, m.id])}
+                        >
+                          <Plus size={14} />
+                          <span className="admin-picker-item__title">{m.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <h3 className="admin-section-label">Media & Streams</h3>
               <div className="admin-form-grid">

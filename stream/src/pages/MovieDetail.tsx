@@ -3,9 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useVideoFade } from '../hooks/useVideoFade';
 import { Play, Plus, Share2, Library, VolumeX, Volume2, ArrowLeft, Check, Bell } from 'lucide-react';
 import { supabase } from '../supabaseClient';
-import { allMovies as staticAllMovies, elBimboCollections as staticElBimboCollections, archiveMovies as staticArchiveMovies } from '../data/movies';
+import { allMovies as staticAllMovies, elBimboCollections as staticElBimboCollections } from '../data/movies';
 import type { Movie } from '../data/movies';
-import { fetchMovieById, fetchMovieRows, fetchTop10MovieIds } from '../services/movieService';
+import { fetchMovieById, fetchMovieRows, fetchHomeRows, fetchTop10MovieIds, type ResolvedHomeRow } from '../services/movieService';
 import { addToMyList, removeFromMyList, isInMyList } from '../services/listService';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { getWatchProgress, subscribeWatchProgress, type WatchProgress } from '../services/profileService';
@@ -72,7 +72,7 @@ export default function MovieDetail() {
   );
   const [loading, setLoading] = useState(!movie);
   const [elBimboCollections, setElBimboCollections] = useState<Movie[]>(staticElBimboCollections);
-  const [archiveMovies, setArchiveMovies] = useState<Movie[]>(staticArchiveMovies);
+  const [allHomeRows, setAllHomeRows] = useState<ResolvedHomeRow[]>([]);
 
   // Fetch movie + row data from Supabase (non-blocking, replaces static if richer)
   useEffect(() => {
@@ -83,8 +83,8 @@ export default function MovieDetail() {
     });
     fetchMovieRows().then((rows) => {
       setElBimboCollections(rows.elBimboCollections);
-      setArchiveMovies(rows.archiveMovies);
     });
+    fetchHomeRows().then(setAllHomeRows).catch(() => {});
   }, [pathname]);
 
   const stateStartTime = location.state?.startTime as number | undefined;
@@ -614,12 +614,75 @@ export default function MovieDetail() {
         <><BarkadaSection /><BehindTheScenesSection /></>
       )}
 
-      <div className="mdetail-collections-wrapper">
-        <ContentRow
-          title={<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Library size={24} color="#e50914" /> {isElBimbo ? 'Ang Huling El Bimbo Collections' : 'G11 Archives'}</div>}
-          movies={(isElBimbo ? elBimboCollections : archiveMovies).filter(m => m.id !== movie?.id)}
-        />
-      </div>
+      {(() => {
+        const detailConfig = allHomeRows.find(
+          (r) => r.row_type === 'detail' && r.see_all_path === movie.id
+        );
+
+        // Explicitly configured in Admin: hidden / none
+        if (detailConfig && !detailConfig.enabled) {
+          return null;
+        }
+
+        // Explicitly configured in Admin: linked to an existing Home Row (stored in subtitle)
+        if (detailConfig && detailConfig.subtitle) {
+          const linkedRow = allHomeRows.find((r) => r.id === detailConfig.subtitle);
+          const linkedMovies = (linkedRow?.movies || []).filter((m) => m.id !== movie.id);
+          if (linkedRow && linkedMovies.length > 0) {
+            return (
+              <div className="mdetail-collections-wrapper">
+                <ContentRow
+                  title={
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Library size={24} color="#a78bfa" /> {detailConfig.title || linkedRow.title}
+                    </div>
+                  }
+                  movies={linkedMovies}
+                />
+              </div>
+            );
+          }
+          return null;
+        }
+
+        // Explicitly configured in Admin: custom list of titles
+        if (detailConfig && detailConfig.movies.length > 0) {
+          const customMovies = detailConfig.movies.filter((m) => m.id !== movie.id);
+          if (customMovies.length > 0) {
+            return (
+              <div className="mdetail-collections-wrapper">
+                <ContentRow
+                  title={
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Library size={24} color="#a78bfa" /> {detailConfig.title || 'More Like This'}
+                    </div>
+                  }
+                  movies={customMovies}
+                />
+              </div>
+            );
+          }
+          return null;
+        }
+
+        // Default fallback only for El Bimbo titles (fixed G11 Archives removed for other titles)
+        if (isElBimbo) {
+          return (
+            <div className="mdetail-collections-wrapper">
+              <ContentRow
+                title={
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Library size={24} color="#e50914" /> Ang Huling El Bimbo Collections
+                  </div>
+                }
+                movies={elBimboCollections.filter((m) => m.id !== movie.id)}
+              />
+            </div>
+          );
+        }
+
+        return null;
+      })()}
 
       {toastMessage && (
         <div className="netflix-toast" style={{

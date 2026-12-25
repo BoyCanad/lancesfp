@@ -243,7 +243,7 @@ export default function HeroCarousel({ movies: allMovies }: HeroCarouselProps) {
     } else if (movie.title.includes('Ang Huling El Bimbo')) {
       navigate('/ang-huling-el-bimbo-play');
     } else {
-      navigate(`/watch/${movie.id}`);
+      navigate(`/${movie.id}`);
     }
   };
 

@@ -132,11 +132,14 @@ export default function Home() {
     .map((id) => allMovies.find((m) => m.id === id))
     .filter((m): m is Movie => !!m);
 
-  const featuredForCarousel = [
-    allMovies.find((m) => m.id === 'ang-huling-el-bimbo-play'),
-    allMovies.find((m) => m.id === 'tindahan-ni-aling-nena'),
-    allMovies.find((m) => m.id === 'minsan'),
-  ].filter((m): m is Movie => !!m);
+  const heroRow = homeRows.find((r) => r.row_type === 'hero' && r.enabled && r.movies.length > 0);
+  const featuredForCarousel = heroRow
+    ? heroRow.movies
+    : [
+        allMovies.find((m) => m.id === 'ang-huling-el-bimbo-play'),
+        allMovies.find((m) => m.id === 'tindahan-ni-aling-nena'),
+        allMovies.find((m) => m.id === 'minsan'),
+      ].filter((m): m is Movie => !!m);
 
   const getTranslatedRowTitle = (title: string) => {
     const titleKeyMap: Record<string, string> = {
@@ -176,7 +179,7 @@ export default function Home() {
 
         {/* Dynamic rows fetched from Supabase home_rows table */}
         {homeRows.map((row) => {
-          if (row.row_type === 'live') return null;
+          if (row.row_type === 'live' || row.row_type === 'hero' || row.row_type === 'detail') return null;
 
           if (row.row_type === 'top10' || row.row_type === 'top_10' || row.row_type === 'top-10') {
             return (
