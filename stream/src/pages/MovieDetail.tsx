@@ -74,17 +74,21 @@ export default function MovieDetail() {
   const [elBimboCollections, setElBimboCollections] = useState<Movie[]>(staticElBimboCollections);
   const [allHomeRows, setAllHomeRows] = useState<ResolvedHomeRow[]>([]);
 
-  // Fetch movie + row data from Supabase (non-blocking, replaces static if richer)
+  // Fetch movie + row data from Supabase (always fresh for detail page)
   useEffect(() => {
+    let active = true;
     setLoading(true);
     fetchMovieById(pathname).then((m) => {
-      if (m) setMovie(m);
-      setLoading(false);
+      if (active && m) setMovie(m);
+      if (active) setLoading(false);
     });
     fetchMovieRows().then((rows) => {
-      setElBimboCollections(rows.elBimboCollections);
+      if (active) setElBimboCollections(rows.elBimboCollections);
     });
-    fetchHomeRows().then(setAllHomeRows).catch(() => {});
+    fetchHomeRows().then((r) => {
+      if (active) setAllHomeRows(r);
+    }).catch(() => {});
+    return () => { active = false; };
   }, [pathname]);
 
   const stateStartTime = location.state?.startTime as number | undefined;
@@ -150,8 +154,14 @@ export default function MovieDetail() {
 
   // Update selected season if movie changes
   useEffect(() => {
-    if (movie?.seasons) {
-      setSelectedSeason(movie.seasons[0]);
+    if (movie?.seasons && movie.seasons.length > 0) {
+      setSelectedSeason((prev) =>
+        prev
+          ? movie.seasons!.find((s) => s.id === prev.id || s.seasonNumber === prev.seasonNumber) || movie.seasons![0]
+          : movie.seasons![0]
+      );
+    } else {
+      setSelectedSeason(undefined);
     }
   }, [movie]);
 
@@ -288,6 +298,18 @@ export default function MovieDetail() {
       return;
     }
 
+    // If this title is a show (or has episodes and no top-level videoUrl), launch the first episode
+    const firstSeason = selectedSeason || movie.seasons?.[0];
+    const firstPlayableSeason =
+      (firstSeason?.episodes?.length || 0) > 0
+        ? firstSeason
+        : movie.seasons?.find((s) => (s.episodes?.length || 0) > 0);
+    const firstEpisode = firstPlayableSeason?.episodes?.[0];
+    if (firstEpisode && (movie.mediaType === 'show' || !movie.videoUrl)) {
+      handleEpisodeClick(firstEpisode, firstPlayableSeason!.seasonNumber);
+      return;
+    }
+
     navigate(movie.xRay ? `/xray/${movie.id}` : `/watch/${movie.id}`);
   };
 
@@ -335,7 +357,9 @@ export default function MovieDetail() {
   // Progress Calculation
   const progressPercent = progress ? (progress.progress_ms / progress.duration_ms) * 100 : 0;
   const isTMDB = movie.id.startsWith('tmdb-');
-  const isPlayDisabled = !movie.comingSoon && (!isTMDB && !movie.videoUrl && (!movie.seasons || movie.seasons.length === 0));
+  const activeSeason = selectedSeason || movie.seasons?.[0];
+  const hasAnyEpisode = Boolean(movie.seasons?.some((s) => (s.episodes?.length || 0) > 0));
+  const isPlayDisabled = !movie.comingSoon && (!isTMDB && !movie.videoUrl && !hasAnyEpisode);
   const remainingMs = progress ? progress.duration_ms - progress.progress_ms : 0;
   
   const formatRemaining = (ms: number) => {
@@ -559,58 +583,101 @@ export default function MovieDetail() {
       </div>
 
       {movie.seasons && movie.seasons.length > 0 && (
-        <div className="episodes-panel">
-          {/* Header row: "Episodes" tab + season picker */}
+        <section className="episodes-panel">
           <div className="episodes-panel__header">
-            <div className="episodes-panel__tabs">
-              <span className="episodes-panel__tab episodes-panel__tab--active">Episodes</span>
+            <div className="episodes-panel__title-group">
+              <h2 className="episodes-panel__heading">Episodes</h2>
+              <span className="episodes-panel__count">
+                {(activeSeason?.episodes?.length || 0)} episode{(activeSeason?.episodes?.length || 0) === 1 ? '' : 's'}
+              </span>
             </div>
-            {movie.seasons.length > 1 && (
+
+            {movie.seasons.length > 1 && movie.seasons.length <= 5 ? (
+              <div className="episodes-panel__season-pills" role="tablist" aria-label="Seasons">
+                {movie.seasons.map((s) => {
+                  const isActive = activeSeason?.id === s.id || activeSeason?.seasonNumber === s.seasonNumber;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`episodes-panel__season-pill ${isActive ? 'is-active' : ''}`}
+                      onClick={() => setSelectedSeason(s)}
+                    >
+                      {s.title || `Season ${s.seasonNumber}`}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : movie.seasons.length > 5 ? (
               <select
                 className="episodes-panel__season-select"
-                value={selectedSeason?.seasonNumber}
+                value={activeSeason?.seasonNumber}
                 onChange={(e) => {
-                  const s = movie.seasons!.find(s => s.seasonNumber === parseInt(e.target.value));
+                  const s = movie.seasons!.find((s) => s.seasonNumber === parseInt(e.target.value, 10));
                   if (s) setSelectedSeason(s);
                 }}
               >
-                {movie.seasons.map(s => (
-                  <option key={s.id} value={s.seasonNumber}>{s.title}</option>
+                {movie.seasons.map((s) => (
+                  <option key={s.id} value={s.seasonNumber}>
+                    {s.title || `Season ${s.seasonNumber}`}
+                  </option>
                 ))}
               </select>
+            ) : (
+              <span className="episodes-panel__single-season">
+                {activeSeason?.title || 'Season 1'}
+              </span>
             )}
           </div>
 
-          {/* Episode list */}
           <div className="episodes-panel__list">
-            {selectedSeason?.episodes.map(episode => (
-              <div
-                key={episode.id}
-                className="ep-row"
-                onClick={() => selectedSeason && handleEpisodeClick(episode, selectedSeason.seasonNumber)}
-              >
-                <span className="ep-row__num">{episode.episodeNumber}</span>
-
-                <div className="ep-row__thumb">
-                  <img src={episode.thumbnail} alt={episode.title} />
-                  <div className="ep-row__play-icon">
-                    <svg viewBox="0 0 24 24" fill="white" width="28" height="28">
-                      <path d="M8 5v14l11-7z"/>
-                    </svg>
-                  </div>
-                </div>
-
-                <div className="ep-row__body">
-                  <div className="ep-row__meta">
-                    <span className="ep-row__title">{episode.title}</span>
-                    <span className="ep-row__dur">{episode.duration}</span>
-                  </div>
-                  <p className="ep-row__desc">{episode.description}</p>
-                </div>
+            {(activeSeason?.episodes?.length || 0) === 0 ? (
+              <div className="episodes-panel__empty">
+                No episodes have been added to {activeSeason?.title || 'this season'} yet.
               </div>
-            ))}
+            ) : (
+              activeSeason!.episodes.map((episode) => (
+                <article
+                  key={episode.id}
+                  className="ep-card"
+                  onClick={() => activeSeason && handleEpisodeClick(episode, activeSeason.seasonNumber)}
+                >
+                  <div className="ep-card__thumb">
+                    {episode.thumbnail || movie.banner || movie.thumbnail ? (
+                      <img
+                        src={episode.thumbnail || movie.banner || movie.thumbnail}
+                        alt={episode.title}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="ep-card__thumb-fallback">E{episode.episodeNumber}</div>
+                    )}
+                    <div className="ep-card__scrim" />
+                    <div className="ep-card__play">
+                      <Play size={20} fill="white" color="white" />
+                    </div>
+                    {episode.duration && (
+                      <span className="ep-card__duration-badge">{episode.duration}</span>
+                    )}
+                  </div>
+
+                  <div className="ep-card__body">
+                    <div className="ep-card__top">
+                      <span className="ep-card__num">EPISODE {episode.episodeNumber}</span>
+                      {episode.airDate && <span className="ep-card__date">{episode.airDate}</span>}
+                    </div>
+                    <h3 className="ep-card__title">{episode.title}</h3>
+                    {episode.description && (
+                      <p className="ep-card__desc">{episode.description}</p>
+                    )}
+                  </div>
+                </article>
+              ))
+            )}
           </div>
-        </div>
+        </section>
       )}
 
       {isElBimbo && (movie.id === 'ang-huling-el-bimbo-play' || movie.id === 'ang-huling-el-bimbo-play-xray') && (

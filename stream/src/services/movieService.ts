@@ -59,6 +59,41 @@ function buildRows(movies: Movie[]) {
   return { featured, trending, makingOf, ahours, elBimboCollections, archiveMovies, all };
 }
 
+// ─── Normalize seasons (handles array or JSON string from Supabase) ────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeSeasons(raw: any): Movie['seasons'] {
+  if (!raw) return undefined;
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!Array.isArray(parsed)) return undefined;
+  return parsed.map((s: any, sIdx: number) => ({
+    id: s?.id || `season-${sIdx + 1}`,
+    seasonNumber: Number(s?.seasonNumber) || sIdx + 1,
+    title: s?.title || `Season ${sIdx + 1}`,
+    episodes: Array.isArray(s?.episodes)
+      ? s.episodes.map((ep: any, eIdx: number) => ({
+          id: ep?.id || `ep-${sIdx + 1}-${eIdx + 1}`,
+          episodeNumber: Number(ep?.episodeNumber) || eIdx + 1,
+          title: ep?.title || `Episode ${eIdx + 1}`,
+          description: ep?.description || '',
+          thumbnail: ep?.thumbnail || '',
+          videoUrl: ep?.videoUrl || '',
+          duration: ep?.duration || '',
+          airDate: ep?.airDate || undefined,
+          skipIntroStart: ep?.skipIntroStart !== undefined && ep?.skipIntroStart !== null && ep?.skipIntroStart !== '' ? Number(ep.skipIntroStart) : undefined,
+          skipIntroEnd: ep?.skipIntroEnd !== undefined && ep?.skipIntroEnd !== null && ep?.skipIntroEnd !== '' ? Number(ep.skipIntroEnd) : undefined,
+          endCreditsTime: ep?.endCreditsTime !== undefined && ep?.endCreditsTime !== null && ep?.endCreditsTime !== '' ? Number(ep.endCreditsTime) : undefined,
+        }))
+      : [],
+  }));
+}
+
 // ─── Map Supabase row → Movie interface ────────────────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapRow(row: any): Movie {
@@ -113,7 +148,7 @@ function mapRow(row: any): Movie {
     spriteUrl: row.spriteUrl || staticEquivalent.spriteUrl,
     spriteConfig: row.spriteConfig ?? staticEquivalent.spriteConfig,
     downloadUrl: row.downloadUrl || staticEquivalent.downloadUrl,
-    seasons: row.seasons ?? staticEquivalent.seasons,
+    seasons: normalizeSeasons(row.seasons) ?? staticEquivalent.seasons,
     squareThumbnail: row.squareThumbnail || staticEquivalent.squareThumbnail,
     tallTrailerUrl: row.tallTrailerUrl || staticEquivalent.tallTrailerUrl,
     mediaType: row.mediaType || staticEquivalent.mediaType || 'movie',
