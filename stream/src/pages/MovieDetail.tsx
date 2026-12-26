@@ -185,7 +185,12 @@ export default function MovieDetail() {
 
     const fetchProgress = () => {
       getWatchProgress(profile.id).then(allProgress => {
-        const movieProgress = allProgress.find(p => p.movie_id === movie.id);
+        const episodeIds = new Set(
+          (movie.seasons || []).flatMap(s => (s.episodes || []).map(ep => ep.id))
+        );
+        const movieProgress = allProgress.find(
+          p => p.movie_id === movie.id || episodeIds.has(p.movie_id)
+        );
         setProgress(movieProgress ?? null);
       }).catch(() => {});
     };
@@ -641,10 +646,10 @@ export default function MovieDetail() {
               activeSeason!.episodes.map((episode) => (
                 <article
                   key={episode.id}
-                  className="ep-card"
+                  className="mdetail-ep-card"
                   onClick={() => activeSeason && handleEpisodeClick(episode, activeSeason.seasonNumber)}
                 >
-                  <div className="ep-card__thumb">
+                  <div className="mdetail-ep-card__thumb">
                     {episode.thumbnail || movie.banner || movie.thumbnail ? (
                       <img
                         src={episode.thumbnail || movie.banner || movie.thumbnail}
@@ -652,25 +657,25 @@ export default function MovieDetail() {
                         loading="lazy"
                       />
                     ) : (
-                      <div className="ep-card__thumb-fallback">E{episode.episodeNumber}</div>
+                      <div className="mdetail-ep-card__thumb-fallback">E{episode.episodeNumber}</div>
                     )}
-                    <div className="ep-card__scrim" />
-                    <div className="ep-card__play">
+                    <div className="mdetail-ep-card__scrim" />
+                    <div className="mdetail-ep-card__play">
                       <Play size={20} fill="white" color="white" />
                     </div>
                     {episode.duration && (
-                      <span className="ep-card__duration-badge">{episode.duration}</span>
+                      <span className="mdetail-ep-card__duration-badge">{episode.duration}</span>
                     )}
                   </div>
 
-                  <div className="ep-card__body">
-                    <div className="ep-card__top">
-                      <span className="ep-card__num">EPISODE {episode.episodeNumber}</span>
-                      {episode.airDate && <span className="ep-card__date">{episode.airDate}</span>}
+                  <div className="mdetail-ep-card__body">
+                    <div className="mdetail-ep-card__top">
+                      <span className="mdetail-ep-card__num">EPISODE {episode.episodeNumber}</span>
+                      {episode.airDate && <span className="mdetail-ep-card__date">{episode.airDate}</span>}
                     </div>
-                    <h3 className="ep-card__title">{episode.title}</h3>
+                    <h3 className="mdetail-ep-card__title">{episode.title}</h3>
                     {episode.description && (
-                      <p className="ep-card__desc">{episode.description}</p>
+                      <p className="mdetail-ep-card__desc">{episode.description}</p>
                     )}
                   </div>
                 </article>

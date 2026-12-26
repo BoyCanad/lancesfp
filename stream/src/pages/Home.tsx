@@ -40,7 +40,11 @@ export default function Home() {
         if (cancelled) return;
         const watchedCW = progress
           .map((wp) => {
-            const movie = allMovies.find((m) => m.id === wp.movie_id);
+            const movie = allMovies.find(
+              (m) =>
+                m.id === wp.movie_id ||
+                m.seasons?.some((s) => s.episodes?.some((ep) => ep.id === wp.movie_id))
+            );
             if (!movie) return null;
             let currentEpisode;
             if (movie.mediaType === 'show' && movie.id.startsWith('tmdb-')) {
@@ -68,7 +72,8 @@ export default function Home() {
             };
           })
           .filter(Boolean) as Movie[];
-        setDynamicContinueWatching(watchedCW);
+        const uniqueCW = Array.from(new Map(watchedCW.map((m) => [m.id, m])).values());
+        setDynamicContinueWatching(uniqueCW);
 
         // Check if El Bimbo Play has been watched
         const history = await getRecentlyWatched(profileId);

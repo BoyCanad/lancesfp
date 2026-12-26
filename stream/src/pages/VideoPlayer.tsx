@@ -619,6 +619,8 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
   const [showControls, setShowControls] = useState(true);
   const [showSubtitlesMenu, setShowSubtitlesMenu] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [showEpisodesMenu, setShowEpisodesMenu] = useState(false);
+  const [menuSeasonIdx, setMenuSeasonIdx] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [, setVideoError] = useState<string | null>(null);
   const [activeSubtitle, setActiveSubtitle] = useState<number>(0);
@@ -1250,9 +1252,13 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
     });
   }, [introState]);
 
-  // For past stream episodes each has a unique UUID (episodeId) passed via location.state.
-  // Using it as the watch-progress key prevents all episodes sharing the 'after-hours' slot.
-  const progressKey = (location.state?.episodeId as string | undefined) || id;
+  // Keep past stream episodes keyed by their unique UUID on 'after-hours';
+  // for regular shows & movies, key by the show/movie `id` so Continue Watching
+  // and the Details Page progress bar always pick it up.
+  const progressKey =
+    id === 'after-hours'
+      ? ((location.state?.episodeId as string | undefined) || id)
+      : id;
 
   const saveProgress = async () => {
     if (activeProfileId && progressKey && latestDurationRef.current > 0) {
@@ -1338,6 +1344,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
         setShowControls(false);
         setShowSubtitlesMenu(false);
         setShowSpeedMenu(false);
+        setShowEpisodesMenu(false);
       }
     }, 3000);
   };
@@ -2551,6 +2558,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
         setShowControls(false);
         setShowSubtitlesMenu(false);
         setShowSpeedMenu(false);
+        setShowEpisodesMenu(false);
         if (hideControlsTimeoutRef.current) {
           clearTimeout(hideControlsTimeoutRef.current);
         }
@@ -2732,6 +2740,24 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
   };
 
 
+
+  const handleSelectEpisodeFromPlayer = (ep: any, seasonNumber: number) => {
+    if (!movie) return;
+    setShowEpisodesMenu(false);
+    navigate(`/watch/${movie.id}`, {
+      replace: true,
+      state: {
+        videoUrl: ep.videoUrl,
+        episodeTitle: ep.title,
+        episodeId: ep.id,
+        seasonNumber,
+        episodeNumber: ep.episodeNumber,
+        skipIntroStart: ep.skipIntroStart,
+        skipIntroEnd: ep.skipIntroEnd,
+        endCreditsTime: ep.endCreditsTime,
+      },
+    });
+  };
 
   const toggleFullscreen = async () => {
     if (!document.fullscreenElement) {
@@ -3704,7 +3730,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
 
             {/* Title & Episode info (Desktop) */}
             <div className="title-info desktop-only">
-              <span className="title-main">{movie?.id === 'after-hours' ? 'After Hours' : title}</span>
+              <span className="title-main">{movie?.id === 'after-hours' ? 'After Hours' : (movie?.title || title)}</span>
               {location.state?.episodeTitle && (
                 <span className="title-episode">: {location.state.episodeTitle}</span>
               )}
@@ -3717,8 +3743,90 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
 
             <div className="vplayer-controls-right desktop-only">
 
+              {movie?.seasons && movie.seasons.some((s) => (s.episodes?.length || 0) > 0) && (
+                <div className="vp-episodes-wrapper" style={{ position: 'relative' }}>
+                  <button
+                    className={`vplayer-control-btn tooltip ${showEpisodesMenu ? 'active' : ''}`}
+                    onClick={() => {
+                      setShowEpisodesMenu((prev) => !prev);
+                      setShowSubtitlesMenu(false);
+                      setShowSpeedMenu(false);
+                    }}
+                    title="Episodes"
+                  >
+                    <List size={38} />
+                    <span className="tooltip-text">Episodes</span>
+                  </button>
+
+                  {showEpisodesMenu && (
+                    <div
+                      className="subtitles-menu vp-episodes-popover"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="vp-ep-header">
+                        <h4 className="menu-header" style={{ marginBottom: 0 }}>Episodes</h4>
+                        {movie.seasons.length > 1 && (
+                          <div className="vp-ep-seasons">
+                            {movie.seasons.map((s, idx) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                className={`vp-ep-season-btn ${menuSeasonIdx === idx ? 'is-active' : ''}`}
+                                onClick={() => setMenuSeasonIdx(idx)}
+                              >
+                                {s.title || `S${s.seasonNumber}`}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="vp-ep-list">
+                        {(movie.seasons[menuSeasonIdx] || movie.seasons[0])?.episodes?.map((ep) => {
+                          const sNum = (movie.seasons![menuSeasonIdx] || movie.seasons![0]).seasonNumber;
+                          const isCurrent = location.state?.episodeId === ep.id;
+                          return (
+                            <button
+                              key={ep.id}
+                              type="button"
+                              className={`vp-ep-item ${isCurrent ? 'is-current' : ''}`}
+                              onClick={() => handleSelectEpisodeFromPlayer(ep, sNum)}
+                            >
+                              <div className="vp-ep-thumb">
+                                {ep.thumbnail || movie.banner || movie.thumbnail ? (
+                                  <img
+                                    src={ep.thumbnail || movie.banner || movie.thumbnail}
+                                    alt={ep.title}
+                                  />
+                                ) : (
+                                  <span>E{ep.episodeNumber}</span>
+                                )}
+                                {isCurrent && (
+                                  <div className="vp-ep-playing-badge">Playing</div>
+                                )}
+                              </div>
+                              <div className="vp-ep-info">
+                                <div className="vp-ep-title-row">
+                                  <span className="vp-ep-title">
+                                    {ep.episodeNumber}. {ep.title}
+                                  </span>
+                                  {ep.duration && <span className="vp-ep-dur">{ep.duration}</span>}
+                                </div>
+                                {ep.description && (
+                                  <p className="vp-ep-desc">{ep.description}</p>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="subtitles-wrapper">
-                <button className="vplayer-control-btn with-label tooltip" onClick={() => { setShowSubtitlesMenu(!showSubtitlesMenu); setShowSpeedMenu(false); }}>
+                <button className="vplayer-control-btn with-label tooltip" onClick={() => { setShowSubtitlesMenu(!showSubtitlesMenu); setShowSpeedMenu(false); setShowEpisodesMenu(false); }}>
                   <MessageSquareText size={38} />
                   <span className="tooltip-text">Subtitles / Audio</span>
                 </button>
@@ -3786,7 +3894,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
               <div className="speed-wrapper" style={{ position: 'relative' }}>
                 <button
                   className="vplayer-control-btn tooltip"
-                  onClick={() => { setShowSpeedMenu(!showSpeedMenu); setShowSubtitlesMenu(false); }}
+                  onClick={() => { setShowSpeedMenu(!showSpeedMenu); setShowSubtitlesMenu(false); setShowEpisodesMenu(false); }}
                 >
                   <Gauge size={38} />
                   <span className="tooltip-text">Playback Speed</span>
@@ -3835,15 +3943,21 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
 
           {/* Mobile Bottom Fixed Row */}
           <div className="mobile-bottom-row mobile-only">
+            {movie?.seasons && movie.seasons.some((s) => (s.episodes?.length || 0) > 0) && (
+              <div className="mobile-bottom-btn" onClick={() => { setShowEpisodesMenu(true); setShowSpeedMenu(false); setShowSubtitlesMenu(false); }}>
+                <List size={20} />
+                <span>Episodes</span>
+              </div>
+            )}
             <div className="mobile-bottom-btn" onClick={handleClipTrigger}>
               <Scissors size={20} />
               <span>Clip</span>
             </div>
-            <div className="mobile-bottom-btn" onClick={() => { setShowSpeedMenu(true); setShowSubtitlesMenu(false); }}>
+            <div className="mobile-bottom-btn" onClick={() => { setShowSpeedMenu(true); setShowSubtitlesMenu(false); setShowEpisodesMenu(false); }}>
               <Gauge size={20} />
               <span>Speed ({playbackSpeed}x)</span>
             </div>
-            <div className="mobile-bottom-btn" onClick={() => { setShowSubtitlesMenu(true); setShowSpeedMenu(false); }}>
+            <div className="mobile-bottom-btn" onClick={() => { setShowSubtitlesMenu(true); setShowSpeedMenu(false); setShowEpisodesMenu(false); }}>
               <MessageSquareText size={20} />
               <span>Audio & Subtitles</span>
             </div>
@@ -4058,8 +4172,8 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
 
       {/* Mobile Menu Backdrop */}
       <div
-        className={`mobile-menu-backdrop ${(showSubtitlesMenu || showSpeedMenu) && isMobileWindow ? 'show' : ''}`}
-        onClick={() => { setShowSubtitlesMenu(false); setShowSpeedMenu(false); }}
+        className={`mobile-menu-backdrop ${(showSubtitlesMenu || showSpeedMenu || showEpisodesMenu) && isMobileWindow ? 'show' : ''}`}
+        onClick={() => { setShowSubtitlesMenu(false); setShowSpeedMenu(false); setShowEpisodesMenu(false); }}
       />
 
       {/* Mobile Subtitles Bottom Sheet */}
@@ -4171,6 +4285,74 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
                 ))}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Episodes Bottom Sheet */}
+      {isMobileWindow && showEpisodesMenu && movie?.seasons && (
+        <div className="mobile-bottom-sheet show" onClick={(e) => e.stopPropagation()}>
+          <div className="mobile-menu-handle" onClick={() => setShowEpisodesMenu(false)}></div>
+          <div className="mobile-sheet-header">
+            <button className="close-sheet-btn" onClick={() => setShowEpisodesMenu(false)}>
+              <X size={24} />
+            </button>
+            <div className="mobile-menu-title">Episodes</div>
+          </div>
+
+          {movie.seasons.length > 1 && (
+            <div className="vp-ep-seasons" style={{ padding: '0 16px 12px' }}>
+              {movie.seasons.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`vp-ep-season-btn ${menuSeasonIdx === idx ? 'is-active' : ''}`}
+                  onClick={() => setMenuSeasonIdx(idx)}
+                >
+                  {s.title || `Season ${s.seasonNumber}`}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="vp-ep-list vp-ep-list--mobile">
+            {(movie.seasons[menuSeasonIdx] || movie.seasons[0])?.episodes?.map((ep) => {
+              const sNum = (movie.seasons![menuSeasonIdx] || movie.seasons![0]).seasonNumber;
+              const isCurrent = location.state?.episodeId === ep.id;
+              return (
+                <button
+                  key={ep.id}
+                  type="button"
+                  className={`vp-ep-item ${isCurrent ? 'is-current' : ''}`}
+                  onClick={() => handleSelectEpisodeFromPlayer(ep, sNum)}
+                >
+                  <div className="vp-ep-thumb">
+                    {ep.thumbnail || movie.banner || movie.thumbnail ? (
+                      <img
+                        src={ep.thumbnail || movie.banner || movie.thumbnail}
+                        alt={ep.title}
+                      />
+                    ) : (
+                      <span>E{ep.episodeNumber}</span>
+                    )}
+                    {isCurrent && (
+                      <div className="vp-ep-playing-badge">Playing</div>
+                    )}
+                  </div>
+                  <div className="vp-ep-info">
+                    <div className="vp-ep-title-row">
+                      <span className="vp-ep-title">
+                        {ep.episodeNumber}. {ep.title}
+                      </span>
+                      {ep.duration && <span className="vp-ep-dur">{ep.duration}</span>}
+                    </div>
+                    {ep.description && (
+                      <p className="vp-ep-desc">{ep.description}</p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
