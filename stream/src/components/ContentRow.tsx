@@ -170,13 +170,30 @@ export const MovieCard = memo(({
 
   const handlePlayClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0))) {
+    if (movie.comingSoon) {
       const stored = localStorage.getItem('activeProfile');
       if (!stored) return;
       const profile = JSON.parse(stored);
       const { toggleReminder } = await import('../services/reminderService');
       const nextReminded = await toggleReminder(profile.id, movie.id);
       setReminded(nextReminded);
+      return;
+    }
+    const firstSeasonWithEp = movie.seasons?.find((s) => (s.episodes?.length || 0) > 0);
+    const firstEp = firstSeasonWithEp?.episodes?.[0];
+    if (firstEp && (movie.mediaType === 'show' || !movie.videoUrl)) {
+      navigate(`/watch/${movie.id}`, {
+        state: {
+          videoUrl: firstEp.videoUrl,
+          episodeTitle: firstEp.title,
+          episodeId: firstEp.id,
+          seasonNumber: firstSeasonWithEp!.seasonNumber,
+          episodeNumber: firstEp.episodeNumber,
+          skipIntroStart: firstEp.skipIntroStart,
+          skipIntroEnd: firstEp.skipIntroEnd,
+          endCreditsTime: firstEp.endCreditsTime,
+        },
+      });
       return;
     }
     const base = movie.xRay ? '/xray' : '/watch';
@@ -377,11 +394,11 @@ export const MovieCard = memo(({
                 {showProgress ? (
                   <>
                     <button 
-                      className={`card__btn card__btn--play-large ${movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0)) ? 'card__btn--disabled' : ''}`} 
-                      onClick={(e) => !(movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0))) && handlePlayClick(e)}
-                      disabled={movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0))}
+                      className={`card__btn card__btn--play-large ${!movie.comingSoon && !movie.videoUrl && !movie.seasons?.some(s => (s.episodes?.length || 0) > 0) ? 'card__btn--disabled' : ''}`} 
+                      onClick={(e) => handlePlayClick(e)}
+                      disabled={!movie.comingSoon && !movie.videoUrl && !movie.seasons?.some(s => (s.episodes?.length || 0) > 0)}
                     >
-                      {movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0)) ? <Bell size={20} fill="black" color="black" /> : <Play size={20} fill="black" color="black" />}
+                      {movie.comingSoon ? <Bell size={20} fill="black" color="black" /> : <Play size={20} fill="black" color="black" />}
                     </button>
                     <button className="card__btn card__btn--circle" onClick={(e) => e.stopPropagation()}>
                       <Check size={18} color="white" />
@@ -399,7 +416,7 @@ export const MovieCard = memo(({
                       className={`card__btn card__btn--play card__btn--white`} 
                       onClick={handlePlayClick}
                     >
-                      {movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0)) ? <Bell size={14} color="black" fill={reminded ? "black" : "none"} /> : <Play size={12} fill="black" color="black" />}
+                      {movie.comingSoon ? <Bell size={14} color="black" fill={reminded ? "black" : "none"} /> : <Play size={12} fill="black" color="black" />}
                     </button>
                     {!movie.comingSoon && (
                       <button 

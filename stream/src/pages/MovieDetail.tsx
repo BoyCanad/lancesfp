@@ -78,7 +78,7 @@ export default function MovieDetail() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchMovieById(pathname).then((m) => {
+    fetchMovieById(pathname, true).then((m) => {
       if (active && m) setMovie(m);
       if (active) setLoading(false);
     });

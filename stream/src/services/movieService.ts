@@ -202,14 +202,14 @@ export async function fetchMovieRows(): Promise<MovieRows> {
 }
 
 // ─── Single movie lookup ─────────────────────────────────────────────────────
-export async function fetchMovieById(id: string): Promise<Movie | null> {
-  // Check memory cache first
-  if (_cache) {
+export async function fetchMovieById(id: string, forceFresh = false): Promise<Movie | null> {
+  // Check memory cache first (unless caller requested fresh data from Supabase)
+  if (!forceFresh && _cache) {
     const hit = _cache.find((m) => m.id === id);
     if (hit) return hit;
   }
 
-  // If not in cache or cache is empty, fetch from Supabase
+  // Fetch latest row from Supabase
   try {
     const { data, error } = await supabase
       .from('movies')
@@ -222,6 +222,11 @@ export async function fetchMovieById(id: string): Promise<Movie | null> {
     const staticEquivalent = staticAllMovies.find(m => m.id === data.id);
     if (staticEquivalent) {
       Object.assign(staticEquivalent, mapped);
+    }
+    if (_cache) {
+      const idx = _cache.findIndex((m) => m.id === data.id);
+      if (idx !== -1) _cache[idx] = mapped;
+      else _cache.push(mapped);
     }
     return mapped;
   } catch (err) {

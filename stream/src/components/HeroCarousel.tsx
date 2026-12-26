@@ -83,7 +83,7 @@ function HeroPlayRemindButton({ movie, onPlay }: { movie: Movie; onPlay: (movie:
       return;
     }
 
-    if (movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0))) {
+    if (movie.comingSoon) {
       const stored = localStorage.getItem('activeProfile');
       if (!stored) return;
       const profile = JSON.parse(stored);
@@ -100,7 +100,7 @@ function HeroPlayRemindButton({ movie, onPlay }: { movie: Movie; onPlay: (movie:
     onPlay(movie);
   };
 
-  const isComingSoon = movie.comingSoon || (!movie.videoUrl && (!movie.seasons || movie.seasons.length === 0));
+  const isComingSoon = Boolean(movie.comingSoon);
 
   return (
     <>
