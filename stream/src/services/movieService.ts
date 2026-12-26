@@ -156,6 +156,8 @@ function mapRow(row: any): Movie {
     comingSoon: isComingSoon,
     releaseDate,
     releaseTime,
+    recentlyAdded: row.recentlyAdded ?? staticEquivalent.recentlyAdded,
+    badgeLabel: row.badge_label ?? row.badgeLabel ?? _badgesMap[row.id] ?? staticEquivalent.badgeLabel,
     skipIntroStart: row.skip_intro_start ?? staticEquivalent.skipIntroStart,
     skipIntroEnd: row.skip_intro_end ?? staticEquivalent.skipIntroEnd,
     endCreditsTime: row.end_credits_time ?? staticEquivalent.endCreditsTime,
@@ -168,6 +170,7 @@ export async function fetchAllMovies(): Promise<Movie[]> {
   if (_cache && now - _cacheTime < CACHE_TTL_MS) return _cache;
 
   try {
+    await ensureBadgesLoaded();
     const { data, error } = await supabase
       .from('movies')
       .select('*')
@@ -211,6 +214,7 @@ export async function fetchMovieById(id: string, forceFresh = false): Promise<Mo
 
   // Fetch latest row from Supabase
   try {
+    await ensureBadgesLoaded(forceFresh);
     const { data, error } = await supabase
       .from('movies')
       .select('*')
@@ -242,7 +246,7 @@ export function invalidateMovieCache() {
 }
 
 // ─── Dynamic Home Rows ───────────────────────────────────────────────────────
-export type HomeRowType = 'standard' | 'top10' | 'top_10' | 'top-10' | 'collection' | 'live' | 'hero' | 'detail';
+export type HomeRowType = 'standard' | 'top10' | 'top_10' | 'top-10' | 'collection' | 'live' | 'hero' | 'detail' | 'badges';
 
 export interface HomeRowConfig {
   id: string;
@@ -266,6 +270,75 @@ let _homeRowsCache: HomeRowConfig[] | null = null;
 let _homeRowsCacheTime = 0;
 let _top10IdsCache: string[] | null = null;
 let _top10IdsCacheTime = 0;
+let _badgesMap: Record<string, string> = {};
+let _badgesLoaded = false;
+
+async function ensureBadgesLoaded(force = false): Promise<Record<string, string>> {
+  if (_badgesLoaded && !force) return _badgesMap;
+  try {
+    const { data } = await supabase
+      .from('home_rows')
+      .select('subtitle')
+      .eq('row_type', 'badges')
+      .limit(1)
+      .maybeSingle();
+    if (data?.subtitle) {
+      const parsed = JSON.parse(data.subtitle);
+      if (parsed && typeof parsed === 'object') {
+        _badgesMap = parsed;
+      }
+    }
+    _badgesLoaded = true;
+  } catch {
+    // Non-fatal fallback
+  }
+  return _badgesMap;
+}
+
+export async function fetchTitleBadges(): Promise<Record<string, string>> {
+  return ensureBadgesLoaded(true);
+}
+
+export async function saveTitleBadge(movieId: string, label: string | null): Promise<void> {
+  const { data: existing } = await supabase
+    .from('home_rows')
+    .select('*')
+    .eq('row_type', 'badges')
+    .limit(1)
+    .maybeSingle();
+
+  let currentMap: Record<string, string> = {};
+  if (existing?.subtitle) {
+    try {
+      const parsed = JSON.parse(existing.subtitle);
+      if (parsed && typeof parsed === 'object') currentMap = parsed;
+    } catch {
+      currentMap = {};
+    }
+  }
+
+  if (label && label.trim().length > 0) {
+    currentMap[movieId] = label.trim();
+  } else {
+    // Store empty string so legacy hardcoded IDs can also be explicitly turned off
+    currentMap[movieId] = '';
+  }
+
+  _badgesMap = currentMap;
+  _badgesLoaded = true;
+
+  await upsertHomeRow({
+    id: existing?.id,
+    sort_order: 9999,
+    row_type: 'badges',
+    title: 'Title Badges',
+    movie_ids: [],
+    enabled: false,
+    subtitle: JSON.stringify(currentMap),
+  });
+
+  invalidateMovieCache();
+}
 
 export async function fetchTop10MovieIds(): Promise<string[]> {
   const now = Date.now();

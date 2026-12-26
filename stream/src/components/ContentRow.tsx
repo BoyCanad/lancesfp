@@ -81,7 +81,13 @@ export const MovieCard = memo(({
   const videoElemRef = useRef<HTMLVideoElement>(null);
   const ytIframeRef = useRef<HTMLIFrameElement>(null);
 
-  const isRecentlyAdded = movie.recentlyAdded || movie.id === 'bukang-liwayway-takipsilim' || movie.id === 'a-day-in-my-life-stem';
+  const badgeText =
+    movie.badgeLabel !== undefined
+      ? movie.badgeLabel
+      : (movie.recentlyAdded || movie.id === 'bukang-liwayway-takipsilim' || movie.id === 'a-day-in-my-life-stem')
+        ? 'Recently Added'
+        : '';
+  const hasBadge = badgeText.trim().length > 0;
 
   useEffect(() => {
     let active = true;
@@ -289,9 +295,9 @@ export const MovieCard = memo(({
           </div>
         )}
 
-        {isRecentlyAdded && (
-          <div className="card__recently-added-badge" aria-label="Recently Added Title">
-            Recently Added
+        {hasBadge && (
+          <div className="card__recently-added-badge" aria-label={badgeText}>
+            {badgeText}
           </div>
         )}
       </div>
@@ -381,9 +387,9 @@ export const MovieCard = memo(({
               </div>
             )}
 
-            {isRecentlyAdded && (
-              <div className="card__recently-added-badge card__recently-added-badge--expanded" aria-label="Recently Added Title">
-                Recently Added
+            {hasBadge && (
+              <div className="card__recently-added-badge card__recently-added-badge--expanded" aria-label={badgeText}>
+                {badgeText}
               </div>
             )}
           </div>

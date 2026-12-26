@@ -99,6 +99,7 @@ export interface Movie {
   releaseDate?: string;
   releaseTime?: string;
   recentlyAdded?: boolean;
+  badgeLabel?: string;
   skipIntroStart?: number;
   skipIntroEnd?: number;
   endCreditsTime?: number;

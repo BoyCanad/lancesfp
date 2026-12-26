@@ -183,11 +183,19 @@ function Top10Card({
             className="top10-card__img"
             loading="lazy"
           />
-          {(movie.recentlyAdded || movie.id === 'bukang-liwayway-takipsilim' || movie.id === 'a-day-in-my-life-stem') && (
-            <div className="top10-card__recently-added-badge" aria-label="Recently Added Title">
-              Recently Added
-            </div>
-          )}
+          {(() => {
+            const badgeText =
+              movie.badgeLabel !== undefined
+                ? movie.badgeLabel
+                : (movie.recentlyAdded || movie.id === 'bukang-liwayway-takipsilim' || movie.id === 'a-day-in-my-life-stem')
+                  ? 'Recently Added'
+                  : '';
+            return badgeText.trim().length > 0 ? (
+              <div className="top10-card__recently-added-badge" aria-label={badgeText}>
+                {badgeText}
+              </div>
+            ) : null;
+          })()}
         </div>
 
         {/* Expanded hover card — scales from thumbnail footprint */}
@@ -233,15 +241,23 @@ function Top10Card({
                 </>
               )}
 
-              {(movie.recentlyAdded || movie.id === 'bukang-liwayway-takipsilim' || movie.id === 'a-day-in-my-life-stem') && (
-                <div 
-                  className="top10-card__recently-added-badge top10-card__recently-added-badge--expanded" 
-                  aria-label="Recently Added Title"
-                  style={{ opacity: isPlayingTrailer ? 0 : 1, transition: 'opacity 0.3s ease' }}
-                >
-                  Recently Added
-                </div>
-              )}
+              {(() => {
+                const badgeText =
+                  movie.badgeLabel !== undefined
+                    ? movie.badgeLabel
+                    : (movie.recentlyAdded || movie.id === 'bukang-liwayway-takipsilim' || movie.id === 'a-day-in-my-life-stem')
+                      ? 'Recently Added'
+                      : '';
+                return badgeText.trim().length > 0 ? (
+                  <div 
+                    className="top10-card__recently-added-badge top10-card__recently-added-badge--expanded" 
+                    aria-label={badgeText}
+                    style={{ opacity: isPlayingTrailer ? 0 : 1, transition: 'opacity 0.3s ease' }}
+                  >
+                    {badgeText}
+                  </div>
+                ) : null;
+              })()}
             </div>
 
             {/* ── Details ── */}

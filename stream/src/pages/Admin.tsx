@@ -32,6 +32,7 @@ import {
   fetchAllHomeRowsAdmin,
   upsertHomeRow,
   deleteHomeRow,
+  saveTitleBadge,
   invalidateMovieCache,
   invalidateHomeRowsCache,
   type HomeRowConfig,
@@ -195,7 +196,7 @@ export default function Admin() {
   );
 
   const homeContentRows = useMemo(
-    () => rows.filter((r) => r.row_type !== 'hero' && r.row_type !== 'detail'),
+    () => rows.filter((r) => r.row_type !== 'hero' && r.row_type !== 'detail' && r.row_type !== 'badges'),
     [rows]
   );
 
@@ -322,6 +323,7 @@ export default function Admin() {
       };
 
       await upsertMovie(payload);
+      await saveTitleBadge(finalId, editingMovie.badgeLabel ?? null);
 
       // Save per-title details page featured column config
       const existingDetailRow = rows.find(
@@ -795,7 +797,7 @@ export default function Admin() {
           <div className="admin-grid">
             {filteredMovies.map((m) => (
               <div key={m.id} className="admin-card">
-                <div className="admin-card__thumb">
+                    <div className="admin-card__thumb">
                   {(m.cardBanner || m.banner || m.thumbnail) ? (
                     <img src={m.cardBanner || m.banner || m.thumbnail} alt={m.title} loading="lazy" />
                   ) : (
@@ -806,6 +808,25 @@ export default function Admin() {
                     {m.mediaType === 'show' ? 'Show' : 'Movie'}
                   </span>
                   {m.comingSoon && <span className="admin-card__soon">Coming Soon</span>}
+                  {m.badgeLabel && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        left: '50%',
+                        bottom: 0,
+                        transform: 'translateX(-50%)',
+                        background: '#e50914',
+                        color: '#fff',
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '3px 3px 0 0',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {m.badgeLabel}
+                    </span>
+                  )}
                 </div>
 
                 <div className="admin-card__body">
@@ -1148,6 +1169,61 @@ export default function Admin() {
                     placeholder="mature themes, language"
                   />
                 </label>
+                <label className="admin-field">
+                  <span>Bottom Red Label</span>
+                  <select
+                    value={
+                      !editingMovie.badgeLabel
+                        ? ''
+                        : ['Recently Added', 'New Episode', 'New Episodes', 'New Season', 'Leaving Soon', 'Watch Now'].includes(editingMovie.badgeLabel)
+                          ? editingMovie.badgeLabel
+                          : '__custom__'
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__custom__') {
+                        setEditingMovie({ ...editingMovie, badgeLabel: editingMovie.badgeLabel || 'New' });
+                      } else {
+                        setEditingMovie({ ...editingMovie, badgeLabel: val });
+                      }
+                    }}
+                  >
+                    <option value="">None</option>
+                    <option value="Recently Added">Recently Added</option>
+                    <option value="New Episode">New Episode</option>
+                    <option value="New Episodes">New Episodes</option>
+                    <option value="New Season">New Season</option>
+                    <option value="Leaving Soon">Leaving Soon</option>
+                    <option value="Watch Now">Watch Now</option>
+                    <option value="__custom__">Custom label…</option>
+                  </select>
+                </label>
+                {editingMovie.badgeLabel && (
+                  <label className="admin-field">
+                    <span>Custom Label Text</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <input
+                        style={{ flex: 1 }}
+                        value={editingMovie.badgeLabel}
+                        onChange={(e) => setEditingMovie({ ...editingMovie, badgeLabel: e.target.value })}
+                        placeholder="e.g. Season Finale"
+                      />
+                      <span
+                        style={{
+                          background: '#e50914',
+                          color: '#fff',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          padding: '4px 8px',
+                          borderRadius: '3px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {editingMovie.badgeLabel}
+                      </span>
+                    </div>
+                  </label>
+                )}
               </div>
 
               <h3 className="admin-section-label">Featured Column on Details Page</h3>

@@ -643,43 +643,66 @@ export default function MovieDetail() {
                 No episodes have been added to {activeSeason?.title || 'this season'} yet.
               </div>
             ) : (
-              activeSeason!.episodes.map((episode) => (
-                <article
-                  key={episode.id}
-                  className="mdetail-ep-card"
-                  onClick={() => activeSeason && handleEpisodeClick(episode, activeSeason.seasonNumber)}
-                >
-                  <div className="mdetail-ep-card__thumb">
-                    {episode.thumbnail || movie.banner || movie.thumbnail ? (
-                      <img
-                        src={episode.thumbnail || movie.banner || movie.thumbnail}
-                        alt={episode.title}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="mdetail-ep-card__thumb-fallback">E{episode.episodeNumber}</div>
-                    )}
-                    <div className="mdetail-ep-card__scrim" />
-                    <div className="mdetail-ep-card__play">
-                      <Play size={20} fill="white" color="white" />
-                    </div>
-                    {episode.duration && (
-                      <span className="mdetail-ep-card__duration-badge">{episode.duration}</span>
-                    )}
-                  </div>
+              activeSeason!.episodes.map((episode) => {
+                const isEpComingSoon = !episode.videoUrl;
+                const formattedAirDate = episode.airDate
+                  ? (() => {
+                      const d = new Date(episode.airDate + 'T00:00:00');
+                      return isNaN(d.getTime())
+                        ? episode.airDate
+                        : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                    })()
+                  : null;
+                return (
+                  <article
+                    key={episode.id}
+                    className={`mdetail-ep-card ${isEpComingSoon ? 'is-coming-soon' : ''}`}
+                    onClick={() => !isEpComingSoon && activeSeason && handleEpisodeClick(episode, activeSeason.seasonNumber)}
+                  >
+                    <div className="mdetail-ep-card__inner">
+                      <div className="mdetail-ep-card__thumb">
+                        {episode.thumbnail || movie.banner || movie.thumbnail ? (
+                          <img
+                            src={episode.thumbnail || movie.banner || movie.thumbnail}
+                            alt={episode.title}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="mdetail-ep-card__thumb-fallback">E{episode.episodeNumber}</div>
+                        )}
+                        <div className="mdetail-ep-card__scrim" />
+                        {isEpComingSoon ? (
+                          <span className="mdetail-ep-card__soon-badge">COMING SOON</span>
+                        ) : (
+                          <div className="mdetail-ep-card__play">
+                            <Play size={20} fill="white" color="white" />
+                          </div>
+                        )}
+                      </div>
 
-                  <div className="mdetail-ep-card__body">
-                    <div className="mdetail-ep-card__top">
-                      <span className="mdetail-ep-card__num">EPISODE {episode.episodeNumber}</span>
-                      {episode.airDate && <span className="mdetail-ep-card__date">{episode.airDate}</span>}
+                      <div className="mdetail-ep-card__body">
+                        <h3 className="mdetail-ep-card__title">
+                          {episode.episodeNumber}. {episode.title}
+                        </h3>
+                        {episode.description && (
+                          <p className="mdetail-ep-card__desc">{episode.description}</p>
+                        )}
+                        <div className="mdetail-ep-card__meta">
+                          {movie.ageRating && (
+                            <span className="mdetail-ep-card__age">{movie.ageRating}</span>
+                          )}
+                          {episode.duration && (
+                            <span className="mdetail-ep-card__meta-text">{episode.duration}</span>
+                          )}
+                          {formattedAirDate && (
+                            <span className="mdetail-ep-card__meta-text">{formattedAirDate}</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <h3 className="mdetail-ep-card__title">{episode.title}</h3>
-                    {episode.description && (
-                      <p className="mdetail-ep-card__desc">{episode.description}</p>
-                    )}
-                  </div>
-                </article>
-              ))
+                  </article>
+                );
+              })
             )}
           </div>
         </section>

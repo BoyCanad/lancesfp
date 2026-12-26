@@ -184,7 +184,7 @@ export default function Home() {
 
         {/* Dynamic rows fetched from Supabase home_rows table */}
         {homeRows.map((row) => {
-          if (row.row_type === 'live' || row.row_type === 'hero' || row.row_type === 'detail') return null;
+          if (row.row_type === 'live' || row.row_type === 'hero' || row.row_type === 'detail' || row.row_type === 'badges') return null;
 
           if (row.row_type === 'top10' || row.row_type === 'top_10' || row.row_type === 'top-10') {
             return (
