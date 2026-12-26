@@ -6,6 +6,10 @@ export interface Episode {
   thumbnail: string;
   videoUrl: string;
   duration: string;
+  airDate?: string;
+  skipIntroStart?: number;
+  skipIntroEnd?: number;
+  endCreditsTime?: number;
 }
 
 export interface Season {

@@ -1261,8 +1261,10 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
 
       // Sync "Mark as Done" with the same logic used for recommendation triggers
       let isAtCredits = false;
-      if (movie?.endCreditsTime !== undefined && movie.endCreditsTime > 0) {
-        isAtCredits = time >= movie.endCreditsTime;
+      const effectiveEndCredits =
+        (location.state?.endCreditsTime as number | undefined) ?? movie?.endCreditsTime;
+      if (effectiveEndCredits !== undefined && effectiveEndCredits > 0) {
+        isAtCredits = time >= effectiveEndCredits;
       } else if (movie?.id === 'ang-huling-el-bimbo-play' || movie?.id === 'ang-huling-el-bimbo-play-xray' || movie?.id === 'f1' || movie?.id === 'eb1') {
         isAtCredits = time >= 2910;
       } else if (duration > 0 && (duration - time) <= 15) {
@@ -2631,8 +2633,10 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
         }
       }
 
-      if (movie?.endCreditsTime !== undefined && movie.endCreditsTime !== null && movie.endCreditsTime > 0) {
-        shouldShowRecommendation = time >= movie.endCreditsTime;
+      const effectiveEndCredits =
+        (location.state?.endCreditsTime as number | undefined) ?? movie?.endCreditsTime;
+      if (effectiveEndCredits !== undefined && effectiveEndCredits !== null && effectiveEndCredits > 0) {
+        shouldShowRecommendation = time >= effectiveEndCredits;
       } else if (movie?.id && movieTriggers[movie.id]) {
         shouldShowRecommendation = time >= movieTriggers[movie.id];
       } else if (movie?.id === 'ang-huling-el-bimbo-play' || movie?.id === 'ang-huling-el-bimbo-play-xray' || movie?.id === 'f1' || movie?.id === 'eb1') {
@@ -2893,9 +2897,13 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
   };
 
   const skipPoints = useMemo(() => {
-    // Dynamic Skip Intro from DB
-    if (movie?.skipIntroStart !== undefined && movie?.skipIntroEnd !== undefined && movie.skipIntroEnd > 0) {
-      return [{ start: movie.skipIntroStart, end: movie.skipIntroEnd, skipTo: movie.skipIntroEnd, label: "Skip Intro" }];
+    // Dynamic Skip Intro from episode state or DB
+    const effIntroStart =
+      (location.state?.skipIntroStart as number | undefined) ?? movie?.skipIntroStart;
+    const effIntroEnd =
+      (location.state?.skipIntroEnd as number | undefined) ?? movie?.skipIntroEnd;
+    if (effIntroStart !== undefined && effIntroEnd !== undefined && effIntroEnd > 0) {
+      return [{ start: effIntroStart, end: effIntroEnd, skipTo: effIntroEnd, label: "Skip Intro" }];
     }
 
     // Special past stream
@@ -2936,7 +2944,7 @@ export default function VideoPlayer({ variant = 'default' }: VideoPlayerProps) {
 
     // Default 30s skip for others
     return [{ start: 0.1, end: 30, skipTo: 30, label: "Skip Intro" }];
-  }, [movie?.id, movie?.skipIntroStart, movie?.skipIntroEnd, location.state?.episodeTitle]);
+  }, [movie?.id, movie?.skipIntroStart, movie?.skipIntroEnd, location.state?.episodeTitle, location.state?.skipIntroStart, location.state?.skipIntroEnd]);
 
   const activeSkipPoint = skipPoints.find(p => currentTime >= p.start && currentTime < p.end);
   const recentlyPassedSkipPoint = skipPoints.find(p => currentTime >= p.end && currentTime < p.end + 3);

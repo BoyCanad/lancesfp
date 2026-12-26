@@ -304,7 +304,10 @@ export default function MovieDetail() {
         episodeTitle: episode.title, 
         episodeId: episode.id,
         seasonNumber: seasonNumber,
-        episodeNumber: episode.episodeNumber
+        episodeNumber: episode.episodeNumber,
+        skipIntroStart: episode.skipIntroStart,
+        skipIntroEnd: episode.skipIntroEnd,
+        endCreditsTime: episode.endCreditsTime,
       } 
     });
   };

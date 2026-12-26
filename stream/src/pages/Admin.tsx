@@ -20,8 +20,11 @@ import {
   Check,
   ExternalLink,
   Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Copy,
 } from 'lucide-react';
-import type { Movie } from '../data/movies';
+import type { Movie, Season, Episode } from '../data/movies';
 import {
   fetchAllMovies,
   upsertMovie,
@@ -120,6 +123,10 @@ export default function Admin() {
   const [detailCustomMovieIds, setDetailCustomMovieIds] = useState<string[]>([]);
   const [detailMovieSearch, setDetailMovieSearch] = useState('');
 
+  // Show Seasons & Episodes editor state
+  const [activeSeasonIdx, setActiveSeasonIdx] = useState(0);
+  const [expandedEpisodeId, setExpandedEpisodeId] = useState<string | null>(null);
+
   // Hero carousel editor state
   const [heroMovieIds, setHeroMovieIds] = useState<string[]>([]);
   const [heroSearch, setHeroSearch] = useState('');
@@ -209,14 +216,24 @@ export default function Admin() {
     setDetailLinkedRowId('');
     setDetailCustomMovieIds([]);
     setDetailMovieSearch('');
+    setActiveSeasonIdx(0);
+    setExpandedEpisodeId(null);
   };
 
   const openEditMovie = (movie: Movie) => {
     setIsNewMovie(false);
-    setEditingMovie({ ...movie });
+    setEditingMovie({
+      ...movie,
+      seasons: (movie.seasons || []).map((s) => ({
+        ...s,
+        episodes: (s.episodes || []).map((ep) => ({ ...ep })),
+      })),
+    });
     setGenreInput((movie.genre || []).join(', '));
     setWarningsInput((movie.contentWarnings || []).join(', '));
     setDetailMovieSearch('');
+    setActiveSeasonIdx(0);
+    setExpandedEpisodeId(null);
 
     const existingDetailRow = rows.find(
       (r) => r.row_type === 'detail' && r.see_all_path === movie.id
@@ -259,12 +276,49 @@ export default function Admin() {
         .map((w) => w.trim())
         .filter(Boolean);
 
+      const isShow = editingMovie.mediaType === 'show';
+      const cleanedSeasons = isShow
+        ? (editingMovie.seasons || []).map((s, sIdx) => ({
+            ...s,
+            id: s.id || `s-${sIdx + 1}-${Date.now()}`,
+            seasonNumber: Number(s.seasonNumber) || sIdx + 1,
+            title: s.title?.trim() || `Season ${sIdx + 1}`,
+            episodes: (s.episodes || []).map((ep, eIdx) => ({
+              ...ep,
+              id: ep.id || `ep-${sIdx + 1}-${eIdx + 1}-${Date.now()}`,
+              episodeNumber: Number(ep.episodeNumber) || eIdx + 1,
+              title: ep.title?.trim() || `Episode ${eIdx + 1}`,
+              description: ep.description || '',
+              thumbnail: ep.thumbnail || '',
+              videoUrl: ep.videoUrl || '',
+              duration: ep.duration || '',
+            })),
+          }))
+        : undefined;
+
+      const totalEpisodes = isShow
+        ? (cleanedSeasons || []).reduce((acc, s) => acc + s.episodes.length, 0)
+        : 0;
+      const showDuration =
+        isShow && (cleanedSeasons?.length || 0) > 0
+          ? cleanedSeasons!.length === 1
+            ? `${totalEpisodes} Ep${totalEpisodes === 1 ? '' : 's'}`
+            : `${cleanedSeasons!.length} Seasons`
+          : editingMovie.duration;
+
       const payload: Movie = {
         ...editingMovie,
         id: finalId,
         title: editingMovie.title.trim(),
+        duration: showDuration,
         genre: genres,
         contentWarnings: contentWarnings.length > 0 ? contentWarnings : undefined,
+        seasons: cleanedSeasons,
+        videoUrl: isShow ? undefined : editingMovie.videoUrl,
+        downloadUrl: isShow ? undefined : editingMovie.downloadUrl,
+        skipIntroStart: isShow ? undefined : editingMovie.skipIntroStart,
+        skipIntroEnd: isShow ? undefined : editingMovie.skipIntroEnd,
+        endCreditsTime: isShow ? undefined : editingMovie.endCreditsTime,
       };
 
       await upsertMovie(payload);
@@ -502,6 +556,130 @@ export default function Admin() {
     if (val.trim() === '') return undefined;
     const n = Number(val);
     return Number.isFinite(n) ? n : undefined;
+  };
+
+  // ── Seasons & Episodes helpers (for Shows) ────────────────────────────────
+  const makeId = (prefix: string) =>
+    `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const updateSeasons = (updater: (seasons: Season[]) => Season[]) => {
+    setEditingMovie((prev) => {
+      if (!prev) return prev;
+      return { ...prev, seasons: updater(prev.seasons || []) };
+    });
+  };
+
+  const addSeason = () => {
+    const current = editingMovie?.seasons || [];
+    const nextNum = current.length + 1;
+    const newSeason: Season = {
+      id: makeId('season'),
+      seasonNumber: nextNum,
+      title: `Season ${nextNum}`,
+      episodes: [],
+    };
+    updateSeasons((seasons) => [...seasons, newSeason]);
+    setActiveSeasonIdx(current.length);
+  };
+
+  const updateSeasonField = (sIdx: number, patch: Partial<Season>) => {
+    updateSeasons((seasons) =>
+      seasons.map((s, idx) => (idx === sIdx ? { ...s, ...patch } : s))
+    );
+  };
+
+  const deleteSeason = (sIdx: number) => {
+    const target = editingMovie?.seasons?.[sIdx];
+    if (!target) return;
+    if (!window.confirm(`Delete "${target.title}" and all its episodes?`)) return;
+    updateSeasons((seasons) => seasons.filter((_, idx) => idx !== sIdx));
+    setActiveSeasonIdx((prev) => Math.max(0, prev >= sIdx ? prev - 1 : prev));
+  };
+
+  const addEpisode = (sIdx: number) => {
+    const season = editingMovie?.seasons?.[sIdx];
+    if (!season) return;
+    const nextNum = season.episodes.length + 1;
+    const newEp: Episode = {
+      id: makeId('ep'),
+      episodeNumber: nextNum,
+      title: `Episode ${nextNum}`,
+      description: '',
+      thumbnail: '',
+      videoUrl: '',
+      duration: '45m',
+      airDate: '',
+      skipIntroStart: undefined,
+      skipIntroEnd: undefined,
+      endCreditsTime: undefined,
+    };
+    updateSeasons((seasons) =>
+      seasons.map((s, idx) =>
+        idx === sIdx ? { ...s, episodes: [...s.episodes, newEp] } : s
+      )
+    );
+    setExpandedEpisodeId(newEp.id);
+  };
+
+  const updateEpisodeField = (sIdx: number, eIdx: number, patch: Partial<Episode>) => {
+    updateSeasons((seasons) =>
+      seasons.map((s, idx) =>
+        idx === sIdx
+          ? {
+              ...s,
+              episodes: s.episodes.map((ep, i) => (i === eIdx ? { ...ep, ...patch } : ep)),
+            }
+          : s
+      )
+    );
+  };
+
+  const duplicateEpisode = (sIdx: number, eIdx: number) => {
+    const season = editingMovie?.seasons?.[sIdx];
+    const source = season?.episodes?.[eIdx];
+    if (!season || !source) return;
+    const copy: Episode = {
+      ...source,
+      id: makeId('ep'),
+      episodeNumber: season.episodes.length + 1,
+      title: `${source.title} (Copy)`,
+    };
+    updateSeasons((seasons) =>
+      seasons.map((s, idx) =>
+        idx === sIdx ? { ...s, episodes: [...s.episodes, copy] } : s
+      )
+    );
+    setExpandedEpisodeId(copy.id);
+  };
+
+  const moveEpisode = (sIdx: number, eIdx: number, dir: -1 | 1) => {
+    updateSeasons((seasons) =>
+      seasons.map((s, idx) => {
+        if (idx !== sIdx) return s;
+        const targetIdx = eIdx + dir;
+        if (targetIdx < 0 || targetIdx >= s.episodes.length) return s;
+        const next = [...s.episodes];
+        [next[eIdx], next[targetIdx]] = [next[targetIdx], next[eIdx]];
+        return {
+          ...s,
+          episodes: next.map((ep, i) => ({ ...ep, episodeNumber: i + 1 })),
+        };
+      })
+    );
+  };
+
+  const deleteEpisode = (sIdx: number, eIdx: number) => {
+    const target = editingMovie?.seasons?.[sIdx]?.episodes?.[eIdx];
+    if (!target) return;
+    if (!window.confirm(`Delete Episode ${target.episodeNumber}: "${target.title}"?`)) return;
+    updateSeasons((seasons) =>
+      seasons.map((s, idx) =>
+        idx === sIdx
+          ? { ...s, episodes: s.episodes.filter((_, i) => i !== eIdx) }
+          : s
+      )
+    );
+    if (expandedEpisodeId === target.id) setExpandedEpisodeId(null);
   };
 
   return (
@@ -874,14 +1052,16 @@ export default function Admin() {
                   />
                 </label>
 
-                <label className="admin-field">
-                  <span>Duration</span>
-                  <input
-                    value={editingMovie.duration}
-                    onChange={(e) => setEditingMovie({ ...editingMovie, duration: e.target.value })}
-                    placeholder="1h 45m"
-                  />
-                </label>
+                {editingMovie.mediaType !== 'show' && (
+                  <label className="admin-field">
+                    <span>Duration</span>
+                    <input
+                      value={editingMovie.duration}
+                      onChange={(e) => setEditingMovie({ ...editingMovie, duration: e.target.value })}
+                      placeholder="1h 45m"
+                    />
+                  </label>
+                )}
 
                 <label className="admin-field">
                   <span>Age Rating</span>
@@ -1093,16 +1273,20 @@ export default function Admin() {
                 </div>
               )}
 
-              <h3 className="admin-section-label">Media & Streams</h3>
+              <h3 className="admin-section-label">
+                {editingMovie.mediaType === 'show' ? 'Artwork & Trailers' : 'Media & Streams'}
+              </h3>
               <div className="admin-form-grid">
-                <label className="admin-field">
-                  <span>Video URL (.m3u8 / .mp4)</span>
-                  <input
-                    value={editingMovie.videoUrl || ''}
-                    onChange={(e) => setEditingMovie({ ...editingMovie, videoUrl: e.target.value })}
-                    placeholder="https://.../index.m3u8"
-                  />
-                </label>
+                {editingMovie.mediaType !== 'show' && (
+                  <label className="admin-field">
+                    <span>Video URL (.m3u8 / .mp4)</span>
+                    <input
+                      value={editingMovie.videoUrl || ''}
+                      onChange={(e) => setEditingMovie({ ...editingMovie, videoUrl: e.target.value })}
+                      placeholder="https://.../index.m3u8"
+                    />
+                  </label>
+                )}
                 <label className="admin-field">
                   <span>Trailer URL</span>
                   <input
@@ -1173,16 +1357,301 @@ export default function Admin() {
                     onChange={(e) => setEditingMovie({ ...editingMovie, logo: e.target.value })}
                   />
                 </label>
-                <label className="admin-field">
-                  <span>Download URL</span>
-                  <input
-                    value={editingMovie.downloadUrl || ''}
-                    onChange={(e) => setEditingMovie({ ...editingMovie, downloadUrl: e.target.value })}
-                  />
-                </label>
+                {editingMovie.mediaType !== 'show' && (
+                  <label className="admin-field">
+                    <span>Download URL</span>
+                    <input
+                      value={editingMovie.downloadUrl || ''}
+                      onChange={(e) => setEditingMovie({ ...editingMovie, downloadUrl: e.target.value })}
+                    />
+                  </label>
+                )}
               </div>
 
-              <h3 className="admin-section-label">Flags & Skip Timestamps (seconds)</h3>
+              {editingMovie.mediaType === 'show' && (
+                <div className="admin-seasons-manager">
+                  <div className="admin-seasons-header">
+                    <h3 className="admin-section-label" style={{ marginTop: 0 }}>
+                      Seasons & Episodes ({(editingMovie.seasons || []).reduce((a, s) => a + s.episodes.length, 0)} episodes)
+                    </h3>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn--sm admin-btn--primary"
+                      onClick={addSeason}
+                    >
+                      <Plus size={14} />
+                      <span>Add Season</span>
+                    </button>
+                  </div>
+
+                  {(!editingMovie.seasons || editingMovie.seasons.length === 0) ? (
+                    <div className="admin-seasons-empty">
+                      No seasons yet. Click <strong>Add Season</strong> to start adding episodes with their own stream URL, thumbnail, description, duration, and skip timestamps.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="admin-season-tabs">
+                        {editingMovie.seasons.map((season, sIdx) => (
+                          <button
+                            key={season.id || sIdx}
+                            type="button"
+                            className={`admin-pill ${activeSeasonIdx === sIdx ? 'is-active' : ''}`}
+                            onClick={() => setActiveSeasonIdx(sIdx)}
+                          >
+                            {season.title || `Season ${season.seasonNumber}`} ({season.episodes.length})
+                          </button>
+                        ))}
+                      </div>
+
+                      {editingMovie.seasons[activeSeasonIdx] && (() => {
+                        const sIdx = activeSeasonIdx;
+                        const season = editingMovie.seasons![sIdx];
+                        return (
+                          <div className="admin-season-panel">
+                            <div className="admin-form-grid">
+                              <label className="admin-field">
+                                <span>Season Title</span>
+                                <input
+                                  value={season.title}
+                                  onChange={(e) => updateSeasonField(sIdx, { title: e.target.value })}
+                                  placeholder="Season 1"
+                                />
+                              </label>
+                              <div className="admin-season-meta-row">
+                                <label className="admin-field" style={{ flex: 1 }}>
+                                  <span>Season #</span>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={season.seasonNumber}
+                                    onChange={(e) =>
+                                      updateSeasonField(sIdx, {
+                                        seasonNumber: parseInt(e.target.value, 10) || 1,
+                                      })
+                                    }
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  className="admin-btn admin-btn--sm admin-btn--danger"
+                                  onClick={() => deleteSeason(sIdx)}
+                                  title="Delete season"
+                                  style={{ alignSelf: 'flex-end', height: 39 }}
+                                >
+                                  <Trash2 size={14} />
+                                  <span>Delete Season</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="admin-episodes-list">
+                              {season.episodes.map((ep, eIdx) => {
+                                const isExpanded = expandedEpisodeId === ep.id;
+                                return (
+                                  <div key={ep.id} className={`admin-episode-card ${isExpanded ? 'is-expanded' : ''}`}>
+                                    <div
+                                      className="admin-episode-head"
+                                      onClick={() => setExpandedEpisodeId(isExpanded ? null : ep.id)}
+                                    >
+                                      <div className="admin-episode-thumb-mini">
+                                        {ep.thumbnail ? (
+                                          <img src={ep.thumbnail} alt={ep.title} />
+                                        ) : (
+                                          <span>E{ep.episodeNumber}</span>
+                                        )}
+                                      </div>
+                                      <div className="admin-episode-head-info">
+                                        <span className="admin-episode-head-title">
+                                          Ep {ep.episodeNumber} · {ep.title || 'Untitled'}
+                                        </span>
+                                        <span className="admin-episode-head-sub">
+                                          {[
+                                            ep.duration || 'No duration',
+                                            ep.skipIntroEnd ? `Intro ${ep.skipIntroStart ?? 0}s–${ep.skipIntroEnd}s` : null,
+                                            ep.endCreditsTime ? `Credits @${ep.endCreditsTime}s` : null,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' • ')}
+                                        </span>
+                                      </div>
+                                      <div className="admin-episode-head-actions" onClick={(e) => e.stopPropagation()}>
+                                        <button
+                                          type="button"
+                                          disabled={eIdx === 0}
+                                          onClick={() => moveEpisode(sIdx, eIdx, -1)}
+                                          title="Move up"
+                                        >
+                                          <ArrowUp size={13} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={eIdx === season.episodes.length - 1}
+                                          onClick={() => moveEpisode(sIdx, eIdx, 1)}
+                                          title="Move down"
+                                        >
+                                          <ArrowDown size={13} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => duplicateEpisode(sIdx, eIdx)}
+                                          title="Duplicate episode"
+                                        >
+                                          <Copy size={13} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="danger"
+                                          onClick={() => deleteEpisode(sIdx, eIdx)}
+                                          title="Delete episode"
+                                        >
+                                          <Trash2 size={13} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setExpandedEpisodeId(isExpanded ? null : ep.id)}
+                                          title={isExpanded ? 'Collapse' : 'Expand'}
+                                        >
+                                          {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {isExpanded && (
+                                      <div className="admin-episode-body">
+                                        <div className="admin-form-grid">
+                                          <label className="admin-field">
+                                            <span>Episode #</span>
+                                            <input
+                                              type="number"
+                                              min={1}
+                                              value={ep.episodeNumber}
+                                              onChange={(e) =>
+                                                updateEpisodeField(sIdx, eIdx, {
+                                                  episodeNumber: parseInt(e.target.value, 10) || 1,
+                                                })
+                                              }
+                                            />
+                                          </label>
+                                          <label className="admin-field">
+                                            <span>Episode Title *</span>
+                                            <input
+                                              value={ep.title}
+                                              onChange={(e) => updateEpisodeField(sIdx, eIdx, { title: e.target.value })}
+                                              placeholder="Pilot"
+                                            />
+                                          </label>
+                                          <label className="admin-field">
+                                            <span>Duration</span>
+                                            <input
+                                              value={ep.duration}
+                                              onChange={(e) => updateEpisodeField(sIdx, eIdx, { duration: e.target.value })}
+                                              placeholder="45m"
+                                            />
+                                          </label>
+                                          <label className="admin-field">
+                                            <span>Air Date (optional)</span>
+                                            <input
+                                              type="date"
+                                              value={ep.airDate || ''}
+                                              onChange={(e) => updateEpisodeField(sIdx, eIdx, { airDate: e.target.value })}
+                                            />
+                                          </label>
+                                          <label className="admin-field">
+                                            <span>Video URL (.m3u8 / .mp4)</span>
+                                            <input
+                                              value={ep.videoUrl}
+                                              onChange={(e) => updateEpisodeField(sIdx, eIdx, { videoUrl: e.target.value })}
+                                              placeholder="https://.../ep1.m3u8"
+                                            />
+                                          </label>
+                                          <label className="admin-field">
+                                            <span>Thumbnail URL</span>
+                                            <input
+                                              value={ep.thumbnail}
+                                              onChange={(e) => updateEpisodeField(sIdx, eIdx, { thumbnail: e.target.value })}
+                                              placeholder="https://.../thumb.jpg"
+                                            />
+                                          </label>
+                                        </div>
+
+                                        <label className="admin-field">
+                                          <span>Description</span>
+                                          <textarea
+                                            rows={2}
+                                            value={ep.description}
+                                            onChange={(e) => updateEpisodeField(sIdx, eIdx, { description: e.target.value })}
+                                            placeholder="Brief episode summary…"
+                                          />
+                                        </label>
+
+                                        <div className="admin-ep-timestamps">
+                                          <label className="admin-field">
+                                            <span>Skip Intro Start (s)</span>
+                                            <input
+                                              type="number"
+                                              placeholder="0"
+                                              value={ep.skipIntroStart ?? ''}
+                                              onChange={(e) =>
+                                                updateEpisodeField(sIdx, eIdx, {
+                                                  skipIntroStart: parseOptionalNum(e.target.value),
+                                                })
+                                              }
+                                            />
+                                          </label>
+                                          <label className="admin-field">
+                                            <span>Skip Intro End (s)</span>
+                                            <input
+                                              type="number"
+                                              placeholder="45"
+                                              value={ep.skipIntroEnd ?? ''}
+                                              onChange={(e) =>
+                                                updateEpisodeField(sIdx, eIdx, {
+                                                  skipIntroEnd: parseOptionalNum(e.target.value),
+                                                })
+                                              }
+                                            />
+                                          </label>
+                                          <label className="admin-field">
+                                            <span>End Credits Time (s)</span>
+                                            <input
+                                              type="number"
+                                              placeholder="2640"
+                                              value={ep.endCreditsTime ?? ''}
+                                              onChange={(e) =>
+                                                updateEpisodeField(sIdx, eIdx, {
+                                                  endCreditsTime: parseOptionalNum(e.target.value),
+                                                })
+                                              }
+                                            />
+                                          </label>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn--sm admin-btn--ghost"
+                                onClick={() => addEpisode(sIdx)}
+                                style={{ alignSelf: 'flex-start' }}
+                              >
+                                <Plus size={14} />
+                                <span>Add Episode to {season.title || `Season ${season.seasonNumber}`}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
+                </div>
+              )}
+
+              <h3 className="admin-section-label">
+                {editingMovie.mediaType === 'show' ? 'Flags' : 'Flags & Skip Timestamps (seconds)'}
+              </h3>
               <div className="admin-checkbox-row">
                 <label className="admin-check">
                   <input
@@ -1223,36 +1692,40 @@ export default function Admin() {
                     </label>
                   </>
                 )}
-                <label className="admin-field">
-                  <span>Skip Intro Start (s)</span>
-                  <input
-                    type="number"
-                    value={editingMovie.skipIntroStart ?? ''}
-                    onChange={(e) =>
-                      setEditingMovie({ ...editingMovie, skipIntroStart: parseOptionalNum(e.target.value) })
-                    }
-                  />
-                </label>
-                <label className="admin-field">
-                  <span>Skip Intro End (s)</span>
-                  <input
-                    type="number"
-                    value={editingMovie.skipIntroEnd ?? ''}
-                    onChange={(e) =>
-                      setEditingMovie({ ...editingMovie, skipIntroEnd: parseOptionalNum(e.target.value) })
-                    }
-                  />
-                </label>
-                <label className="admin-field">
-                  <span>End Credits Time (s)</span>
-                  <input
-                    type="number"
-                    value={editingMovie.endCreditsTime ?? ''}
-                    onChange={(e) =>
-                      setEditingMovie({ ...editingMovie, endCreditsTime: parseOptionalNum(e.target.value) })
-                    }
-                  />
-                </label>
+                {editingMovie.mediaType !== 'show' && (
+                  <>
+                    <label className="admin-field">
+                      <span>Skip Intro Start (s)</span>
+                      <input
+                        type="number"
+                        value={editingMovie.skipIntroStart ?? ''}
+                        onChange={(e) =>
+                          setEditingMovie({ ...editingMovie, skipIntroStart: parseOptionalNum(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Skip Intro End (s)</span>
+                      <input
+                        type="number"
+                        value={editingMovie.skipIntroEnd ?? ''}
+                        onChange={(e) =>
+                          setEditingMovie({ ...editingMovie, skipIntroEnd: parseOptionalNum(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>End Credits Time (s)</span>
+                      <input
+                        type="number"
+                        value={editingMovie.endCreditsTime ?? ''}
+                        onChange={(e) =>
+                          setEditingMovie({ ...editingMovie, endCreditsTime: parseOptionalNum(e.target.value) })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             </div>
 
